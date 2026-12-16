@@ -1,13 +1,15 @@
+> B站关注NappuHidda谢谢喵
+
 # NappuHidda $\mathbb{F}_q[T]$ Goldbach & Parity Tools (`NappuHidda-fq-goldbach-tools`)
 
 - **Author / Maintainer**: `nap` (`@CappuChira`)
 - **Visibility**: Private (`OurGoldbachProofs` organization-readable internal toolkit)
-- **Last Sync**: `2026-12-14` (UTC+8)
-- **Target Toolchain**: `leanprover/lean4:v4.36.0` + `mathlib4@fc4f59e5` + pure-stdlib Python 3 (`python -B -I`)
+- **Last Sync**: `2026-12-17` (UTC+8)
+- **Target Toolchain**: `leanprover/lean4:v4.36.0` (zero-Mathlib standalone kernel certs + `mathlib4@fc4f59e5` for char-2 certs) & pure-stdlib Python 3 (`python -B -I`)
 
-本仓库面向 `OurGoldbachProofs` 组织内部成员开放，系统整理作者 **`nap`**（`@CappuChira`）团队在函数域多项式环 $\mathbb{F}_q[T]$（重点覆盖固定奇特征 $q = 3, 5, 7, 9$ 与特征二 $q = 2$）及哥德巴赫 `1+1` 障碍剖析中沉淀出的可复用实验工具、归约蓝图、诚实证伪记录与独立 Lean `v4.36.0` 形式化证书。
+本仓库面向 `OurGoldbachProofs` 组织内部成员开放，系统整理作者 **`nap`**（`@CappuChira`）团队在函数域多项式环 $\mathbb{F}_q[T]$（重点覆盖**大/中/小奇特征 `ALL-CASE 66-Cell` 向下合围**与**特征二 $q = 2$**）以及整数环 $\mathbb{Z}$ 固定偶移位哥德巴赫/BV 路线中沉淀出的可复用实验工具、归约蓝图、诚实证伪记录与独立 Lean `v4.36.0` 形式化证书。
 
-This private repository archives reusable experimental toolkits, reduction blueprints, honest obstruction records, and standalone Lean `v4.36.0` certificates developed by **`nap`** (`@CappuChira`) for fixed-$q$ function-field Goldbach/Chowla problems over $\mathbb{F}_q[T]$ ($q = 3, 5, 7, 9$ and $q = 2$) and parity-barrier diagnostics.
+This private repository archives reusable experimental toolkits, reduction blueprints, honest obstruction records, and standalone Lean `v4.36.0` certificates developed by **`nap`** (`@CappuChira`) for fixed-$q$ function-field Goldbach/Chowla problems over $\mathbb{F}_q[T]$ (both the `ALL-CASE 66-Cell` odd-$q$ downward push and $q = 2$ parity diagnostics) and companion integer-Goldbach BV/shell-dual reductions.
 
 ---
 
@@ -15,36 +17,39 @@ This private repository archives reusable experimental toolkits, reduction bluep
 
 | 目录 / Module | 内容与定位 / Scope | 证据等级与体量 / Evidence |
 |---|---|---|
-| [`01-odd-q-compact-box-lab/`](01-odd-q-compact-box-lab/ODD_Q_COMPACT_BOX_BLUEPRINT.md) | 奇特征（$q=3,5,7,9$）紧箱归约、Sylvester 消元、Squareful-Part 去奇异化 `(1,2,0)+(0,1,1)`、精确 Hankel–CF 格、50% 奇偶纤维恒等式、粗模双线性 Marchenko–Pastur 色散与 $W_0^\perp$ Katz 门槛 | `ODD_Q_COMPACT_BOX_BLUEPRINT.md` + **15 个纯标准库 Python 探针**（`Exp 1`–`Exp 15`）+ **1 份零 Mathlib Lean 4.36.0 证书**（6 条定理，空公理集 `[]`） |
+| [`01-odd-q-compact-box-lab/`](01-odd-q-compact-box-lab/HANDOFF_GUIDE.md) | 大/中奇域 `ALL-CASE 66-Cell` 通用解析下压（Gevrey-$G^2$ `54` Hybrid + `12` BV 格点、无浮点 `(G2)` 主项消去、无矩阵平方 `Tr(U_r^4)` / Schatten、`0`-`r`-循环解析桥与全链路 DAG），以及平行推进的 $\mathbb{Z}$ 固定偶移位 BV/壳对偶探针 | [`HANDOFF_GUIDE.md`](01-odd-q-compact-box-lab/HANDOFF_GUIDE.md) + [`ODD_Q_COMPACT_BOX_BLUEPRINT.md`](01-odd-q-compact-box-lab/ODD_Q_COMPACT_BOX_BLUEPRINT.md) + [`RESEARCH_NOTEBOOK.md`](01-odd-q-compact-box-lab/RESEARCH_NOTEBOOK.md) + `docs/` Colab GPU 日志（2 份）+ **307 个纯标准库 Python 探针**（`Exp 1`–`Exp 309`，含 57 支 `exp*_Z_*.py`）+ **11 份零 Mathlib Lean 4.36.0 内核证书**（1,058 条定理/引理，0 `sorry`，0 `axiom`） |
 | [`02-char2-parity-lab/`](02-char2-parity-lab/PARITY_INSPIRATION_REPORT.md) | 特征二 $\mathbb{F}_2[T]$ 精确 Hasse-$e_2$ 奇偶公式、对数迹互反律、Walsh 奇偶显微镜、`Part58` 钩阵棋盘抵消与平滑动量窗压缩、Swan 模 8 判别式与 $\mathbb{Z}$ 迁移检验 | `PARITY_INSPIRATION_REPORT.md` + **13 个纯标准库 Python 探针**（`Exp 1`–`Exp 12` 含 `exp4b`）+ **2 份 Lean 4.36.0 证书**（10 条定理，对齐 Mathlib `fc4f59e5`） |
 
 ### 严格证据口径（Evidence Tiers）
-1. **Lean `v4.36.0` 内核证书（3 文件，共 16 条定理）**：
-   - `01-odd-q-compact-box-lab/lean/OddQSylvesterCert.lean`：**零 Mathlib 依赖**（纯 Lean 4 内核 `Nat` 证明，6 条定理 `#print axioms` 为空 `[]`）。
-   - `02-char2-parity-lab/lean/Char2HasseParity.lean`：5 条定理（特征二 $e_2$ Berlekamp 根恒等式、3-根/4-根消去、二项式模 2 周期性、根级对数迹互反律，依赖 Mathlib `fc4f59e5`）。
-   - `02-char2-parity-lab/lean/Char2WUnitWall.lean`：5 条定理（$W$-单位 `Part58` 逐点/求和恒等式、无损素对限制、半素数上墙负性与 $(\Omega=2,\Omega=2)$ 正性，依赖 Mathlib `fc4f59e5`）。
-2. **纯标准库 Python 穷举与谱审计脚本（28 个脚本，零第三方依赖）**：全部经设计可在 `python -B -I` 下独立复算；对应数值、反例及结构发现均在各自报告中标明精确测试范围与耗时。
-3. **诚实排雷与证伪路线（Verified No-Gos）**：每项实验均同步收录已证伪路线，防止重复踩坑（见下文第 3 节）。
+1. **Lean `v4.36.0` 内核证书（13 文件，共 1,068 条定理/引理声明）**：
+   - `01-odd-q-compact-box-lab/lean/*.lean`（**11 文件，共 1,058 条 `theorem`/`lemma` 声明，零 Mathlib 依赖**）：
+     - `OddQAndZAnalyticBridgesCert.lean` (276), `OddQChar3DiagAndLatticeCert.lean` (147), `OddQChar3AlgebraicBridgesCert.lean` (116), `ZFixedEvenBVRowLockAndOrth6Cert.lean` (86), `OddQLargeMediumDownwardCert.lean` (76), `OddQMediumLandauAndGL2Cert.lean` (74), `OddQP3WallHBSemiprimeAndGapSweepCert.lean` (74), `OddQDBPelletAndSmoothBoxCert.lean` (66), `OddQDBRichertAndR3bSmoothSplitCert.lean` (66), `OddQMglobAGLAndDeflatedKlPPCert.lean` (66), `OddQSylvesterCert.lean` (11)。
+   - `02-char2-parity-lab/lean/Char2HasseParity.lean`（5 条定理，依赖 Mathlib `fc4f59e5`）。
+   - `02-char2-parity-lab/lean/Char2WUnitWall.lean`（5 条定理，依赖 Mathlib `fc4f59e5`）。
+2. **纯标准库 Python 穷举与谱审计脚本（320 个脚本，零第三方依赖）**：
+   - `01-odd-q-compact-box-lab/scripts/`（307 支：`Exp 1`–`Exp 309`，其中部分 `exp272+` 脚本会在本机存在 `gcc -O3 -fopenmp` 时编译临时共享库加速计算并在结束后自动清理）。
+   - `02-char2-parity-lab/scripts/`（13 支：`Exp 1`–`Exp 12` 含 `exp4b`）。
+3. **诚实状态定界与最后一公里缺口（见 `01-odd-q-compact-box-lab/HANDOFF_GUIDE.md` §3）**：
+   - 已闭环：`exp295` `(G2)` 主项消去（0-FFT、0-同余循环、0-经验浮点，$q_0 = 21.376$，含 $T^q-T$ 1 步移位消去）与 `exp301` 全链路 DAG 耦合审计（`16.000..30.418 < 45.563`）。
+   - 仍在最后一公里缺口：`exp306`/`exp307` 中的 $A_F^2$ / $B_{Kp}$ 仍依赖 1D 行流式内积遍历（未纯解析封闭），`exp309` 的 `0`-`r`-循环跨 $P$ `[1^4]` 色散在 `S23`–`S25` Rank-1/`w_adv` 反例下不普适、当前仍需为 `w_{II,\perp U}` 补纯解析 Fourier/Weil/Bombieri–Weil 上界。
 
 ---
 
-## 2. 核心可复用工具与发现 / Highlights
+## 2. 核心进展与工具索引 / Highlights
 
-### 2.1 `01-odd-q-compact-box-lab/` — 奇特征紧箱与 $q=3$ 突围工具组
-- **特征无关 Gevrey-$G^2$ 光滑领圈接口（`Exp 1`, `ODD_Q_COMPACT_BOX_BLUEPRINT.md` §1–2）**：
-  精确对接 `429349613/fq-char2-superpoly-chowla` `v1.0.0`（`Theorem 1.3` / `Proposition 9.1`），实证确认奇特征 $q=3,5,7,9$ 下 Gevrey 隆起可将上角 $[0, (\frac{1}{2}-\delta)n]^2$ $L^1$ 质量压低 $325\times$。
-- **上三角 Sylvester 消元（`Exp 2`, `OddQSylvesterCert.lean`）**：
-  消去 $w$-无关顶行将有效 $\rho = 2s/\eta$ 降至 $\rho_{\mathrm{eff}} = s(1+1/\eta)$，无外部新假设将短区间 Chowla 门槛压低 `3.30x–7.09x`。
-- **Squareful-Part 关联去奇异化 `(1,2,0) + (0,1,1)`（`Exp 5` & `Exp 14`）**：
-  在 $I_j = \{(w, h_1, \dots, h_s) : f_i(w) = q_i h_i^2\}$ 上仅对小因子 $h_i$ 施加无平方因子 Bézout 约束，将 $\rho=4$ 底数从 `40.7440` 压至 `15.0086`（在 `low-diagonal` 角区配 `exp(p) = 2p/(p-1)` 把最小素域门槛压至 $p_0 = 823$ / $1{,}193$），并给出全部三项尚存代数几何义务的精确刻画。
-- **精确 Hankel–CF 格 & 对偶 CF 领圈（`Exp 6, 9, 15`）**：
-  在 $\mathbb{F}_3[T]$（$n=2..9$）与 $\mathbb{F}_5[T]$（$n=2..6$）全量验证 Hankel 核空间与连分数收敛格 $Q = AQ_k + BQ_{k+1}$ 的无抵消双射，证明 $\widehat{\Gamma}_d(\gamma)$ 深度-$k$ $\infty$-零化与次弧占优（$99.87\%$ 谱能量位于 $r \ge 3$）。
-- **通用奇特征 50% 奇偶纤维恒等式（`Exp 12`）**：
-  对全部固定奇特征 $q \ge 3$ 分解 $f(T) = A(T^2) + T B(T^2)$（$\dim A = \lceil n/2 \rceil \ge 50\%$），在 `108,094` 个首一多项式上 `0` 误差验证 $\mu(f)$ 与 $G_{\mathrm{mon}}(U) = (-1)^n(A^2 - U B^2)$ 之间的精确 $\gcd(f(T), f(-T))$ 恒等式，并完成坏 $B$ 纤维全分类（奇数次 $n$ 仅 0 条、偶数次至多 2 条，$99\%+$ 好纤维呈现 $O(q^{\dim A / 2})$ 抵消）。
-- **粗模双线性 Marchenko–Pastur 色散审计（`Exp 13`）**：
-  针对 `Exp 10` 遗留的不可破粗糙核 $\deg M_{\ge m_u} \ge 4m_u$，在 `548,316` 次筛选与 `115,956` 次 DDF 校验中实证双线性特征阵 $K(r,u)$ 严格服从纯 Marchenko–Pastur 谱律（$\|K\|_{\mathrm{op}} < \sqrt{\#r} + \sqrt{\#u}$ 全量成立、4 阶矩比 $\in [0.979, 1.279]$），将 `prop:low-diagonal` 闭合归约为 $2n/3$-维仿射导数纤维上的 4 点立方移位平均关联 $O(n^{-10})$。
-- **$W_0^\perp$ Katz Kloosterman 推广与 `S99`/`S110` 门槛图谱（`Exp 8`）**：
-  给出任意奇素数 $p \in [3, 19]$ 的精确闭式 $q > \bigl(\frac{c R^R}{(R-1)^{R-1}}\bigr)^2$ 并复现紧凑盒与 `S99`/`S110` 前沿门槛全表。
+### 2.1 `01-odd-q-compact-box-lab/` — 大/中奇域 `ALL-CASE 66-Cell` 向下合围 & 平行 $\mathbb{Z}$ BV 工具组
+- **接手总指南与严格零重叠边界（[`HANDOFF_GUIDE.md`](01-odd-q-compact-box-lab/HANDOFF_GUIDE.md)）**：
+  精确给出 `66` 格点划分（`54` Hybrid + `12` BV）、三档目标门槛（`359.593` 纯 Betti / `45.563` `GL_2(5/8)` / `16.000` 理想地板）及与特征 3 小域路线 `S271`–`S278` 的零重叠边界。
+- **`(G2)` 主项零 FFT/零循环闭环（`exp295`, `exp301`）**：
+  含素域/合数域 $T^q - T$ 共振 1 步移位消去，在 `[3, 500]` 全 106 个奇素数幂上 `8/8 OLS_q <= 0`。
+- **去 `opM_lat` 代理与无矩阵平方（`exp300` -> `exp303` -> `exp307`, `exp302` -> `exp306`）**：
+  彻底消除 `opM_lat` 泄漏代理（`F49`）与矩阵平方，`S4`/`S6` 达到 `16.945` / `11.845`，`Tr4ex`/`q2Hyb` 将 `66/66` 格点拉至 `16.000` 并抗 `Spike A/B`。
+- **上三角 Sylvester 消元与 Squareful-Part 去奇异化（`Exp 2, 5, 14`, `OddQSylvesterCert.lean`）**：
+  将短区间有效指数降至 $\rho_{\mathrm{eff}} = s(1+1/\eta)$，`(1,2,0)+(0,1,1)` 去奇异化将 $\rho=4$ 底数从 `40.7440` 压至 `15.0086`。
+- **精确 Hankel–CF 格、50% 奇偶纤维与粗糙双线性 Marchenko–Pastur 色散（`Exp 6, 9, 12, 13, 15`）**：
+  给出 Hankel 核空间与 CF 格双射、通用奇特征 $A(T^2)+TB(T^2)$ 50% 奇偶恒等式，以及粗模双线性矩阵的纯 MP 谱律审计。
+- **平行 $\mathbb{Z}$ 固定偶移位 BV/壳对偶探索（`exp*_Z_*.py`, `ZFixedEvenBVRowLockAndOrth6Cert.lean`）**：
+  保留 57 支纯标准库探索脚本与 86 条定理的 Lean 4.36 独立内核证书，覆盖自适应对数区间 Farkas 对偶、`LP-free` 解析对偶与正交 6 核行锁定界。
 
 ### 2.2 `02-char2-parity-lab/` — 特征二奇偶公式与 `Part58` 诊断工具组
 - **特征二精确 Hasse-$e_2$ 公式 & 对数迹互反律（`Exp 1`, `Char2HasseParity.lean`）**：
@@ -58,24 +63,33 @@ This private repository archives reusable experimental toolkits, reduction bluep
 
 ## 3. 已证伪路线 / 诚实排雷清单（Verified No-Gos）
 
-- **Gysin `2j > L` 障碍（`01-odd-q-compact-box-lab/scripts/exp3_kappa_wall_incidence_probe.py`）**：零截面 Gysin 同构在 $j = \lfloor L/2 \rfloor + 1$ 处即便是泛纤维也必然失效（且短区间 $a_1 = 1$ 非野生纤维存在精确特征值 $-q^{2L/3}$）。
-- **特征 3 线性 Cartier–Manin 矩阵（`exp12_even_odd_50pct_split_and_cm_probe.py`）**：`rank` / `det(M_CM)` 与 $\mu(f)$ 的 $R^2$ 退化为 $O(3^{-n})$ 纯噪声。
-- **迹格高斯和 $G_n(f)$ 原始对偶切换（`exp11_trace_gauss_newton_duality.py`）**：$2n > n$ 的 Parseval 约束使 `HIGH_TAIL`（$\max(\deg A, \deg B) \ge n/2$）保留 `97.42%–99.95%` 的 $L^1$ 质量。
-- **连分数 1D 固定-$B$ 铅笔（`exp9_hankel_cf_lattice_and_moments.py`）**：$|\alpha_\gamma Q_k\|_\infty = q^{-\deg Q_{k+1}}$ 导致 $\varphi_A$ 在低位系数退化，单 $B$ 振幅突破 $\sqrt{N_A}$。
-- **对偶 CF 领圈的奇偶换位（`exp15_dual_cf_collar_collapse.py`）**：纯次弧 $(Q_1, Q_2)$ 展开仍留存 $\Theta(1)$ 相位相关性，几乎全部衰减依然依靠 $\mu(Q_1)\mu(Q_2)$ 奇偶抵消。
-- **特征二 Walsh $U^2$ 奇偶盲区 & 对换 $(A,B) \leftrightarrow (B,A)$（`02-char2-parity-lab/scripts/exp1, exp2`）**：主弧 + $U^2$ / 次弧 $\ell^\infty$ 界无法屏蔽无素数的伪权重 $\Lambda_{\mathrm{even}} = (1+\lambda)\Lambda_{\mathrm{sel}}$。
+1. **`opM_lat = (\sqrt{d_{max,M}}+\sqrt{d_{max,N}})^2` 代理（`exp303` `F49`）**：在 `10x10` Rank-1 全 1 矩阵上 `40.0 < 100.0` 直接漏穿，全线禁用。
+2. **Rank-1 / `w_adv` / Hadamard 下的 `0`-`r`-循环 `[1^4]` 通用化幻想（`exp309` `S23`–`S25`）**：不能当成通用矩阵不等式使用，必须从 `w_{II,\perp U}` 的算术结构正面证出或改走带解析色散的 4-元组分解。
+3. **`S43` Rank-1 Spike 打破 `Q_2` 等分布（`exp293` / `exp298`）**：破坏 Frobenius 4 次方估计与 `sp_det`；抗 Spike 必须走 `Dual-Gram` `z2_0vr`、`Q+P` 或 `4`-元组 `Tr(U_r^4)`。
+4. **未中心化 `+m/2` 膨胀与经验浮点（`exp272` / `exp303`）**：会把 `54` 格点门槛推升至 `22,211.58`，严禁使用任何无证明经验校准小数。
+5. **未移位的 $T^q - T$ 域方程共振（`exp295` / `exp301`）**：当 $n \ge q$ 且 $\deg(H \bmod (T^q-T)) < d_2$ 时会产生尖峰，必须配合非 $\mathbb{F}_p$ 的 $P'$ 与 `1`-步移位 $H \mapsto H - P_{\mathrm{shift}}$。
+6. **Gysin `2j > L` 障碍（`exp3`）**：零截面 Gysin 同构在 $j = \lfloor L/2 \rfloor + 1$ 处泛纤维亦失效。
+7. **特征 3 线性 Cartier–Manin 矩阵（`exp12`）与迹格高斯和原始对偶切换（`exp11`）**：前者与 $\mu(f)$ 相关度退化为 $O(3^{-n})$，后者在 `HIGH_TAIL` 保留 `97.42%–99.95%` 的 $L^1$ 质量。
+8. **连分数 1D 固定-$B$ 铅笔（`exp9`）、对偶 CF 领圈奇偶换位（`exp15`）与特征二 Walsh $U^2$ 奇偶盲区（`02-char2-parity-lab` `exp1, exp2`）**：均已构造明确反例证伪。
 
 ---
 
 ## 4. 快速复现 / Quick Reproduction
 
 ```bash
-# 独立运行任一纯标准库 Python 探针（示例）
-python -B -I 01-odd-q-compact-box-lab/scripts/exp13_bilinear_dispersion_rough_tail.py
-python -B -I 02-char2-parity-lab/scripts/exp5_z_single_wall_and_smooth_hooks.py
+# 独立复验全部 11 份零 Mathlib Lean 4.36.0 证书（需 Lean v4.36.0）
+for f in 01-odd-q-compact-box-lab/lean/*.lean; do lean "$f"; done
 
-# 零 Mathlib 独立内核复验 OddQSylvesterCert.lean（需 Lean v4.36.0）
-lean 01-odd-q-compact-box-lab/lean/OddQSylvesterCert.lean
+# 运行大/中奇域核心探针（建议环境具备 Python 3.10+ 与 gcc -O3 -fopenmp）
+cd 01-odd-q-compact-box-lab/scripts
+python -B -I exp295_allcase_2poly_G2_zero_FFT_and_qpr_Frobenius_resonance_avoidance_closure.py
+python -B -I exp306_allcase_2poly_G1_zero_Ur_4tuple_TrUr4_and_matfree_Pspace_closure.py
+python -B -I exp307_allcase_2poly_col_McopH_zero_squaring_4cycle_6cycle_S4_S6_closure.py
+python -B -I exp309_allcase_2poly_G1_analytic_cong_proof_bridge_and_kurtUB_tightening.py
+python -B -I exp301_allcase_2poly_66cell_unified_proof_chain_audit_and_cross_coupling.py
+
+# 运行特征二纯标准库探针
+python -B -I 02-char2-parity-lab/scripts/exp5_z_single_wall_and_smooth_hooks.py
 ```
 
-*(注：`Char2HasseParity.lean` 与 `Char2WUnitWall.lean` 为独立文件形式，需置于已配置 `Mathlib fc4f59e5` 的 Lean `v4.36.0` 工程环境中通过 `lake env lean` 核验。)*
+*(注：`Char2HasseParity.lean` 与 `Char2WUnitWall.lean` 为独立文件形式，需置于已配置 `Mathlib fc4f59e5` 的 Lean `v4.36.0` 工程环境中通过 `lake env lean` 核验；`01-odd-q-compact-box-lab/lean/*.lean` 全数 11 份无需任何外部依赖即可由原版 `lean` 直接内核编译通过。)*

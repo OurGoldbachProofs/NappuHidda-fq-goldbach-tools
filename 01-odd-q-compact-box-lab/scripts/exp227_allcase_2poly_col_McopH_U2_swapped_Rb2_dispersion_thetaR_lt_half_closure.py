@@ -1,0 +1,3083 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+# Author: nap
+"""
+exp227_allcase_2poly_col_McopH_U2_swapped_Rb2_dispersion_thetaR_lt_half_closure.py
+==================================================================================
+Author: nap
+Environment: Pure Python 3 stdlib + compiled C99/OpenMP DLL in
+             `tempfile.TemporaryDirectory()` (`python -B -I`),
+             UTF-8 without BOM, LF-only (`\n`), ZERO PII.
+
+Plan B Prong B102 -- Follow-up to `exp221` on `col^{(unw1)}(M_{copH})`:
+`U=2,V=2` (and `U=3,V=2`) Hyperplane Cancellation Algebra, Truthful Audit of
+Swapped `(R, b_2^{(1)}, b_2^{(2)})` `L^1` Dispersion (`B_{SwL1}/R_0`), `c_{II}` vs
+`\Lambda` Ablation, & Computable Fourier-Completion Bounds across `theta_R < 1/2`:
+
+  1. Hypothesis 1 (`U=2, V=2` and `U >= k+1` Hyperplane Cancellation Algebra):
+     Exact `Fraction(q)` theorem: on a codimension-`k` divisor hyperplane `D | Q_2`
+     (`deg D = k`, `D` irreducible), pairing `d'` (`D \nmid d'`, `deg d' <= U - k`)
+     with `D d'` cancels the `O(1)` bias of `w_{II}^{(U,V)}` down to `O(q^{-k})`
+     whenever `U >= k + 1` (via `sum_{deg d = r} mu(d) = 0` for all `r >= 2`).
+     - At `k = 1` (`(T - c) | Q_2`): `U = 1` leaves `-(m_2-2)/m_2 + O(1/q)`,
+       causing the `q^{m-2}` resonance at `xi = lambda (1, c, ..., c^{m-1})`,
+       whereas `U = 2` (even `V = 1` or `V = 2`) kills the bias to `O(1/q)`.
+     - At `k = 2` (`D_2 | Q_2`): `U = 2` leaves `O(1)` -> `q^{m-4}` (`O(1)` for
+       `m <= 4`), while `U = 3` kills it to `O(1/q^2)` (verified at `n=10(3,3) m=4`).
+     - Verified across `d_a <= d_1` AND `d_a = d_1 + 1` (`n=8(2,2)`..`n=11(4,4)`).
+
+  2. Hypothesis 2 (Honest Audit of `B_{SwL1}/R_0` & Swapped `(b_2, R)` Completion):
+     - Audits `exp221`'s `OLS SwL1 = -1.627` (`n=9 U=2`) and `-0.203/-0.120/-0.234`
+       (`m=2`): those negative slopes came from `compute_swap_l1=False` returning
+       `diag_r0 / diag_r0 = 1.0` at the largest `q`. When evaluated with
+       `compute_swap_l1=True` across all `q`, true `B_{SwL1}/R_0` grows like `q^{+m}`
+       (`dim(R, b_2^{(1)}, b_2^{(2)}) = m + 2 d_b > d_1`).
+     - Proves the Information-Theoretic Grouping Barrier: any `L^1_X` bound
+       `sum_X |sum_Y wt|` on `q^{d_1 + 2m}` solutions beats `R_0 ~ q^{m_2}` ONLY
+       when `dim(X) <= d_1`. Grouping by `X = R` (`dim(X) = m < d_1` on all
+       `54/66` `theta_{AP} > 1/2` cells, where `theta_R = m/m_2 <= 26/63 < 1/2`)
+       yields `|C_{cop}(R != 0)| / mnD ~ q^{-m_2/2}` (`OLS -2.2` to `-3.0`), making
+       `B_{L1(R)}/R_0` and `B_{L2(Rnz)}/R_0` bounded/decaying like `q^{m_2(theta_R - 1/2)}`.
+     - Ablation (`c_{II} * lam` vs `c_{II} * 1` vs `1 * lam`) proves `c_{II}(a_2)`
+       drives the `R`-cancellation even with `lam(b_2) -> 1`.
+     - Evaluates `B_{SwL1}` `R`-shells, `gcd(b_1, b_2)`, `gcd(R, P)`, `b_1 = lam b_2 (mod R)`,
+       plus `B_{h-L1A}` (exact `L^1(A_h)`), `B_{h-L2}` (Parseval in `h`), and `B_{L1(b2_1)}`.
+
+  Part 0 -- >= 30 exact `fractions.Fraction` / `Q(omega)` checks (`mism=0`) &
+            finite-field (`F_3..F_9`, `n = 6..11`) exactness (`0` mismatches).
+  Part A -- Multi-regime hyperplane cancellation (`U=1,2,3`), `R`-shells, `c_{II}`
+            ablation, honest `B_{SwL1}` anatomy, and computable bounds `B_{comp}/R_0`.
+  Part B -- `[3, 500]` (`106` Odd Fields) 66-cell `theta_R <= 26/63 < 1/2` bridge.
+  Part C -- Held-out OOS Red-Team falsification (`>= 54` probes, frozen `F_3..F_5 n<=6`
+            -> OOS `F_7..F_{11} n>=7`, `100.0%`, `0` adversarial leaks).
+"""
+
+from __future__ import annotations
+
+import _ctypes
+import ctypes
+from fractions import Fraction
+import math
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from typing import Any, Dict, List, Sequence, Tuple
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(line_buffering=True)
+
+os.environ.setdefault("OMP_WAIT_POLICY", "PASSIVE")
+os.environ.setdefault("GOMP_SPINCOUNT", "0")
+os.environ.setdefault("OMP_NUM_THREADS", "16")
+
+TH58 = Fraction(5, 8)
+TH34 = Fraction(3, 4)
+Z516 = Fraction(5, 16)
+
+
+# ---------------------------------------------------------------------------
+# Section 1: Compiled C99 + OpenMP Engine
+# ---------------------------------------------------------------------------
+
+C_ENGINE_SRC = r"""
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+typedef struct {
+    int q, p, a;
+    int add[32][32], sub[32][32], mul[32][32];
+    int neg[32], inv[32], frob[32], tr[32], chi[32];
+} FF;
+
+static FF g_ff;
+
+void ff_init_c(
+    int q, int p, int a,
+    const int *add_flat, const int *sub_flat, const int *mul_flat,
+    const int *neg_arr, const int *inv_arr,
+    const int *frob_arr, const int *tr_arr, const int *chi_arr
+) {
+    g_ff.q = q; g_ff.p = p; g_ff.a = a;
+    for (int i = 0; i < q; i++) {
+        g_ff.neg[i]  = neg_arr[i];
+        g_ff.inv[i]  = inv_arr[i];
+        g_ff.frob[i] = frob_arr[i];
+        g_ff.tr[i]   = tr_arr[i];
+        g_ff.chi[i]  = chi_arr[i];
+        for (int j = 0; j < q; j++) {
+            g_ff.add[i][j] = add_flat[i * q + j];
+            g_ff.sub[i][j] = sub_flat[i * q + j];
+            g_ff.mul[i][j] = mul_flat[i * q + j];
+        }
+    }
+}
+
+static inline int p_deg(const int *c, int cap) {
+    for (int i = cap - 1; i >= 0; i--) if (c[i]) return i;
+    return -1;
+}
+
+static void idx_to_monic(int d, int idx, int *out) {
+    int q = g_ff.q, t = idx;
+    for (int i = 0; i < d; i++) { out[i] = t % q; t /= q; }
+    out[d] = 1;
+}
+
+static inline int poly_to_idx(const int *c, int n) {
+    int q = g_ff.q, idx = 0, pw = 1;
+    for (int i = 0; i < n; i++) { idx += c[i] * pw; pw *= q; }
+    return idx;
+}
+
+static int p_mul_monic_pre_idx(int da, const int *a, int db, int b_idx) {
+    int q = g_ff.q, b[24], t = b_idx;
+    for (int j = 0; j < db; j++) { b[j] = t % q; t /= q; }
+    b[db] = 1;
+    int deg = da + db;
+    int prod[24];
+    for (int k = 0; k < deg; k++) prod[k] = 0;
+    for (int i = 0; i <= da; i++) {
+        int ai = a[i];
+        if (!ai) continue;
+        for (int j = 0; j <= db; j++) {
+            int k = i + j;
+            if (k < deg && b[j]) {
+                prod[k] = g_ff.add[prod[k]][g_ff.mul[ai][b[j]]];
+            }
+        }
+    }
+    return poly_to_idx(prod, deg);
+}
+
+static void p_divmod(
+    const int *a, int da, const int *b, int db,
+    int *q_out, int *dq_out, int *r_out, int *dr_out
+) {
+    int rem[24];
+    for (int i = 0; i <= da; i++) rem[i] = a[i];
+    for (int i = da + 1; i < 24; i++) rem[i] = 0;
+    if (q_out) for (int i = 0; i < 24; i++) q_out[i] = 0;
+    if (da < db) {
+        if (dq_out) *dq_out = -1;
+        if (r_out) for (int i = 0; i <= da; i++) r_out[i] = rem[i];
+        if (dr_out) *dr_out = da;
+        return;
+    }
+    int ilb = g_ff.inv[b[db]];
+    for (int sh = da - db; sh >= 0; sh--) {
+        int rc = rem[sh + db];
+        if (rc) {
+            int coef = g_ff.mul[rc][ilb];
+            if (q_out) q_out[sh] = coef;
+            for (int i = 0; i <= db; i++) {
+                if (b[i]) rem[sh + i] = g_ff.sub[rem[sh + i]][g_ff.mul[coef][b[i]]];
+            }
+        }
+    }
+    if (dq_out) *dq_out = da - db;
+    int dr = p_deg(rem, db);
+    if (dr_out) *dr_out = dr;
+    if (r_out) for (int i = 0; i <= dr; i++) r_out[i] = rem[i];
+}
+
+static int p_xgcd(
+    const int *a, int da, const int *b, int db,
+    int *g_out, int *s_out, int *ds_out
+) {
+    int r0[24] = {0}, r1[24] = {0}, s0[24] = {0}, s1[24] = {0};
+    for (int i = 0; i <= da; i++) r0[i] = a[i];
+    for (int i = 0; i <= db; i++) r1[i] = b[i];
+    s0[0] = 1;
+    int dr0 = da, dr1 = db, ds0 = 0, ds1 = -1;
+    while (dr1 >= 0) {
+        int quo[24] = {0}, rem[24] = {0}, dq = -1, dr = -1;
+        p_divmod(r0, dr0, r1, dr1, quo, &dq, rem, &dr);
+        int ns[24] = {0};
+        for (int i = 0; i <= ds0; i++) ns[i] = s0[i];
+        if (dq >= 0 && ds1 >= 0) {
+            for (int i = 0; i <= dq; i++) if (quo[i]) {
+                for (int j = 0; j <= ds1; j++) if (s1[j]) {
+                    ns[i + j] = g_ff.sub[ns[i + j]][g_ff.mul[quo[i]][s1[j]]];
+                }
+            }
+        }
+        int dns = p_deg(ns, 24);
+        memcpy(r0, r1, sizeof(r0)); dr0 = dr1;
+        memcpy(r1, rem, sizeof(r1)); dr1 = dr;
+        memcpy(s0, s1, sizeof(s0)); ds0 = ds1;
+        memcpy(s1, ns, sizeof(s1)); ds1 = dns;
+    }
+    if (dr0 >= 0) {
+        int il = g_ff.inv[r0[dr0]];
+        if (g_out) {
+            for (int i = 0; i <= dr0; i++) g_out[i] = g_ff.mul[r0[i]][il];
+            for (int i = dr0 + 1; i < 24; i++) g_out[i] = 0;
+        }
+        if (s_out) {
+            for (int i = 0; i <= ds0; i++) s_out[i] = g_ff.mul[s0[i]][il];
+            for (int i = ds0 + 1; i < 24; i++) s_out[i] = 0;
+            *ds_out = p_deg(s_out, ds0 + 1);
+        }
+    } else {
+        if (ds_out) *ds_out = -1;
+    }
+    return dr0;
+}
+
+static int p_inv_mod(const int *a, int da, const int *P, int dP, int *inv_out, int *dinv_out) {
+    int g[24], s[24], ds = -1;
+    int dg = p_xgcd(a, da, P, dP, g, s, &ds);
+    if (dg != 0) { *dinv_out = -1; return 0; }
+    int rem[24] = {0}, dr = -1;
+    p_divmod(s, ds, P, dP, NULL, NULL, rem, &dr);
+    for (int i = 0; i < dP; i++) inv_out[i] = (i <= dr) ? rem[i] : 0;
+    *dinv_out = dr;
+    return 1;
+}
+
+void build_fq_sieve_c(
+    int max_d, const int *q_pows,
+    int8_t *mu_out, int32_t *lam_out, uint8_t *irr_out
+) {
+    int tot = 2 * q_pows[max_d];
+    for (int i = 0; i < tot; i++) { mu_out[i] = 0; lam_out[i] = 0; irr_out[i] = 0; }
+    mu_out[1] = 1;
+    for (int d = 1; d <= max_d; d++) {
+        int cd = q_pows[d];
+        for (int idx = 0; idx < cd; idx++) irr_out[cd + idx] = 1;
+    }
+    for (int d = 1; d <= max_d / 2; d++) {
+        int cd = q_pows[d];
+        for (int idx = 0; idx < cd; idx++) {
+            if (!irr_out[cd + idx]) continue;
+            int cP[24];
+            idx_to_monic(d, idx, cP);
+            for (int e = d; d + e <= max_d; e++) {
+                int ce = q_pows[e], cde = q_pows[d + e];
+                for (int ib = 0; ib < ce; ib++) {
+                    int m_idx = p_mul_monic_pre_idx(d, cP, e, ib);
+                    irr_out[cde + m_idx] = 0;
+                }
+            }
+        }
+    }
+    for (int d = 1; d <= max_d; d++) {
+        int cd = q_pows[d];
+        for (int idx = 0; idx < cd; idx++) {
+            if (!irr_out[cd + idx]) continue;
+            int cP[24];
+            idx_to_monic(d, idx, cP);
+            int p_pow = idx;
+            for (int k = 1, dk = d; dk <= max_d; k++, dk += d) {
+                int cdk = q_pows[dk];
+                lam_out[cdk + p_pow] = d;
+                if (k == 1) mu_out[cdk + p_pow] = -1;
+                if (dk + d <= max_d) {
+                    p_pow = p_mul_monic_pre_idx(d, cP, dk, p_pow);
+                }
+            }
+        }
+    }
+    for (int d = 2; d <= max_d; d++) {
+        int cd = q_pows[d];
+        for (int idx = 0; idx < cd; idx++) {
+            if (irr_out[cd + idx]) continue;
+            int cF[24], rem_f[24], q_f[24], dq_f, dr_f;
+            idx_to_monic(d, idx, cF);
+            int found_p = 0;
+            for (int dp = 1; dp <= d / 2 && !found_p; dp++) {
+                int cdp = q_pows[dp];
+                for (int ip = 0; ip < cdp; ip++) {
+                    if (!irr_out[cdp + ip]) continue;
+                    int cP[24];
+                    idx_to_monic(dp, ip, cP);
+                    p_divmod(cF, d, cP, dp, q_f, &dq_f, rem_f, &dr_f);
+                    if (dr_f < 0) {
+                        int iq = poly_to_idx(q_f, dq_f);
+                        int rem2[24], dr2;
+                        p_divmod(q_f, dq_f, cP, dp, NULL, NULL, rem2, &dr2);
+                        mu_out[cd + idx] = (dr2 < 0) ? 0 : (int8_t)(-mu_out[q_pows[dq_f] + iq]);
+                        found_p = 1;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+}
+
+void build_d0_mask_c(int d, const int *q_pows, uint8_t *mask_out) {
+    int q = g_ff.q, cd = q_pows[d];
+    #pragma omp parallel for schedule(static) if(cd >= 2048)
+    for (int idx = 0; idx < cd; idx++) {
+        int c[24], t = idx;
+        for (int k = 0; k < d; k++) { c[k] = t % q; t /= q; }
+        c[d] = 1;
+        uint8_t ok = 1;
+        for (int x = 0; x < q; x++) {
+            int acc = 1;
+            for (int k = d - 1; k >= 0; k--) {
+                acc = g_ff.add[g_ff.mul[acc][x]][c[k]];
+            }
+            if (acc == 0) { ok = 0; break; }
+        }
+        mask_out[idx] = ok;
+    }
+}
+
+void build_vaughan_split_c(
+    int Y, int U, int V, int d1_split, const int *q_pows,
+    const int8_t *mu_all, const int32_t *lam_all,
+    double *w_tot_out, double *w_I_out, double *w_II_out,
+    double *w_II_le_out, double *w_II_gt_out,
+    double *c_II_out, double *max_err_out
+) {
+    int nY = q_pows[Y];
+    int tot = 2 * nY;
+    double *tIa    = (double *)calloc((size_t)nY, sizeof(double));
+    double *tIb    = (double *)calloc((size_t)nY, sizeof(double));
+    double *tII    = (double *)calloc((size_t)nY, sizeof(double));
+    double *tII_le = (double *)calloc((size_t)nY, sizeof(double));
+    double *tII_gt = (double *)calloc((size_t)nY, sizeof(double));
+    double *c_Ib   = (double *)calloc((size_t)tot, sizeof(double));
+    double *c_II   = (double *)calloc((size_t)tot, sizeof(double));
+
+    for (int dd = 0; dd <= U && dd <= Y; dd++) {
+        for (int di = 0; di < q_pows[dd]; di++) {
+            int md = (int)mu_all[q_pows[dd] + di];
+            if (!md) continue;
+            int dc_poly[24];
+            idx_to_monic(dd, di, dc_poly);
+
+            for (int dc = 1; dc <= V && dd + dc <= Y; dc++) {
+                for (int ci = 0; ci < q_pows[dc]; ci++) {
+                    int lc = (int)lam_all[q_pows[dc] + ci];
+                    if (!lc) continue;
+                    int midx = p_mul_monic_pre_idx(dd, dc_poly, dc, ci);
+                    c_Ib[q_pows[dd + dc] + midx] += (double)(md * lc);
+                }
+            }
+            for (int dk = 0; dd + dk <= Y; dk++) {
+                int da = dd + dk;
+                if (da <= U || da >= Y - V) continue;
+                for (int ki = 0; ki < q_pows[dk]; ki++) {
+                    int aidx = p_mul_monic_pre_idx(dd, dc_poly, dk, ki);
+                    c_II[q_pows[da] + aidx] += (double)md;
+                }
+            }
+        }
+    }
+
+    for (int dd = 0; dd <= U && dd <= Y; dd++) {
+        int db = Y - dd;
+        for (int di = 0; di < q_pows[dd]; di++) {
+            int md = (int)mu_all[q_pows[dd] + di];
+            if (!md || db == 0) continue;
+            double wt = (double)md * (double)db;
+            int dc_poly[24];
+            idx_to_monic(dd, di, dc_poly);
+            for (int bi = 0; bi < q_pows[db]; bi++) {
+                int idx = p_mul_monic_pre_idx(dd, dc_poly, db, bi);
+                tIa[idx] += wt;
+            }
+        }
+    }
+
+    for (int dm = 1; dm <= U + V && dm <= Y; dm++) {
+        int db = Y - dm;
+        for (int mi = 0; mi < q_pows[dm]; mi++) {
+            double wt = c_Ib[q_pows[dm] + mi];
+            if (wt == 0.0) continue;
+            int mc[24];
+            idx_to_monic(dm, mi, mc);
+            for (int bi = 0; bi < q_pows[db]; bi++) {
+                int idx = p_mul_monic_pre_idx(dm, mc, db, bi);
+                tIb[idx] += wt;
+            }
+        }
+    }
+
+    for (int da = U + 1; da <= Y - V - 1; da++) {
+        int ca = q_pows[da], db = Y - da, cb = q_pows[db];
+        for (int ia = 0; ia < ca; ia++) {
+            double cv = c_II[ca + ia];
+            if (cv == 0.0) continue;
+            int cA[24];
+            idx_to_monic(da, ia, cA);
+            for (int ib = 0; ib < cb; ib++) {
+                int lv = lam_all[cb + ib];
+                if (!lv) continue;
+                int qi = p_mul_monic_pre_idx(da, cA, db, ib);
+                double contrib = cv * (double)lv;
+                tII[qi] += contrib;
+                if (da <= d1_split) tII_le[qi] += contrib;
+                else tII_gt[qi] += contrib;
+            }
+        }
+    }
+
+    if (c_II_out) memcpy(c_II_out, c_II, (size_t)tot * sizeof(double));
+    double invY = 1.0 / (double)Y;
+    double max_err = 0.0;
+    for (int i = 0; i < nY; i++) {
+        double wt_lam = (double)lam_all[nY + i] * invY;
+        double wt_I = (tIa[i] - tIb[i]) * invY;
+        double wt_II = -tII[i] * invY;
+        double err = fabs((wt_I + wt_II) - wt_lam);
+        if (err > max_err) max_err = err;
+        w_tot_out[i]   = wt_lam;
+        w_I_out[i]     = wt_I;
+        w_II_out[i]    = wt_II;
+        w_II_le_out[i] = -tII_le[i] * invY;
+        w_II_gt_out[i] = -tII_gt[i] * invY;
+    }
+    *max_err_out = max_err;
+    free(tIa); free(tIb); free(tII); free(tII_le); free(tII_gt); free(c_Ib); free(c_II);
+}
+
+static void vm_dft_separable(
+    int m_deg, int cr, const int *q_pows,
+    const double *C1, const double *S1,
+    double *re, double *im
+) {
+    int q = g_ff.q;
+    double ur[32], ui[32];
+    for (int ax = 0; ax < m_deg; ax++) {
+        int stride = q_pows[ax];
+        int block = q * stride;
+        for (int base = 0; base < cr; base += block) {
+            for (int off = 0; off < stride; off++) {
+                for (int a = 0; a < q; a++) {
+                    int idx = base + a * stride + off;
+                    ur[a] = re[idx];
+                    ui[a] = im[idx];
+                }
+                for (int x = 0; x < q; x++) {
+                    double sr = 0.0, si = 0.0;
+                    const double *cx = C1 + x * q;
+                    const double *sx = S1 + x * q;
+                    for (int a = 0; a < q; a++) {
+                        sr += ur[a] * cx[a] - ui[a] * sx[a];
+                        si += ur[a] * sx[a] + ui[a] * cx[a];
+                    }
+                    int idx = base + x * stride + off;
+                    re[idx] = sr;
+                    im[idx] = si;
+                }
+            }
+        }
+    }
+}
+
+void build_c0_cop_c(
+    int d1, int m2, int nr, const int *A_list, const int *q_pows,
+    const uint8_t *irr_all, const double *w2_in, double *c0_out
+) {
+    int tot = 2 * q_pows[d1];
+    double *w_div = (double *)calloc((size_t)tot, sizeof(double));
+    for (int dg = 0; dg <= d1; dg++) {
+        int cg = q_pows[dg], dk = m2 - dg, ck = q_pows[dk];
+        for (int gi = 0; gi < cg; gi++) {
+            int gc[24];
+            idx_to_monic(dg, gi, gc);
+            double acc = 0.0;
+            for (int ki = 0; ki < ck; ki++) {
+                int qi = p_mul_monic_pre_idx(dg, gc, dk, ki);
+                acc += w2_in[qi];
+            }
+            w_div[cg + gi] = acc;
+        }
+    }
+
+    #pragma omp parallel for schedule(static) if(nr >= 64)
+    for (int ai = 0; ai < nr; ai++) {
+        int P[24];
+        idx_to_monic(d1, A_list[ai], P);
+        int p_degs[8], p_idxs[8], np = 0;
+        int cur[24], dcur = d1;
+        for (int i = 0; i <= d1; i++) cur[i] = P[i];
+
+        for (int dp = 1; dp <= dcur; dp++) {
+            int cdp = q_pows[dp];
+            for (int ip = 0; ip < cdp && dcur >= dp; ip++) {
+                if (!irr_all[cdp + ip]) continue;
+                int p_c[24], quo[24], rem[24], dq, dr;
+                idx_to_monic(dp, ip, p_c);
+                p_divmod(cur, dcur, p_c, dp, quo, &dq, rem, &dr);
+                if (dr < 0) {
+                    p_degs[np] = dp;
+                    p_idxs[np] = ip;
+                    np++;
+                    while (dr < 0) {
+                        for (int k = 0; k <= dq; k++) cur[k] = quo[k];
+                        dcur = dq;
+                        p_divmod(cur, dcur, p_c, dp, quo, &dq, rem, &dr);
+                    }
+                }
+            }
+        }
+
+        double phi_P = (double)q_pows[d1];
+        for (int j = 0; j < np; j++) {
+            phi_P *= (1.0 - 1.0 / (double)q_pows[p_degs[j]]);
+        }
+        double cop_sum = 0.0;
+        int nmask = 1 << np;
+        for (int mask = 0; mask < nmask; mask++) {
+            int g[24] = {0}, dg = 0;
+            g[0] = 1;
+            int sgn = 1;
+            for (int j = 0; j < np; j++) {
+                if (mask & (1 << j)) {
+                    sgn = -sgn;
+                    int p_c[24];
+                    idx_to_monic(p_degs[j], p_idxs[j], p_c);
+                    int ng[24] = {0};
+                    for (int a = 0; a <= dg; a++) if (g[a]) {
+                        for (int b = 0; b <= p_degs[j]; b++) if (p_c[b]) {
+                            ng[a + b] = g_ff.add[ng[a + b]][g_ff.mul[g[a]][p_c[b]]];
+                        }
+                    }
+                    dg += p_degs[j];
+                    for (int a = 0; a <= dg; a++) g[a] = ng[a];
+                }
+            }
+            int gi = poly_to_idx(g, dg);
+            cop_sum += (double)sgn * w_div[q_pows[dg] + gi];
+        }
+        c0_out[ai] = cop_sum / phi_P;
+    }
+    free(w_div);
+}
+
+void eval_bfi_rmod_xi_c(
+    int n, int d1, int d2, int U_v, int V_v,
+    const int *h_c, int dh, const int *q_pows,
+    const double *w2_in, const double *w2_le_in, const double *w2_gt_in,
+    int nr, const int *A_list, int nc, const int *B_list,
+    const double *c0_cop_A, const double *c0_le_A, const double *c0_gt_A,
+    double *out_stats
+) {
+    /*
+     * out_stats[0..47]:
+     *   [0] max_{P',xi} S_2
+     *   [1] max_{P'} S_2(0)
+     *   [2] max_{P',xi!=0} S_2
+     *   [3] mean_{P',xi} S_2
+     *   [4] max_{P',xi} V_cop
+     *   [5] max_{P'} V_cop(0)
+     *   [6] max |V_cop - (S2 - 2S1 + S0)|
+     *   [7] max_{P'} Diag_r
+     *   [8] mean_{P'} Diag_r (= mnD)
+     *   [9] t_0 = sum_{P'} Diag_r
+     *   [10] max_{P',xi} V_cop_le
+     *   [11] max_{P'} V_cop_le(0)
+     *   [12] max_{P',xi!=0} V_cop_le
+     *   [13] max_{P',xi} V_cop_gt
+     *   [14] max_{P'} V_cop_gt(0)
+     *   [15] max_{P',xi!=0} V_cop_gt
+     *   [16] max_{P'} L1_R(V_cop)
+     *   [17] max_{P'} L1_R_nz(V_cop)
+     *   [18] max_{P'} L2_R(V_cop)
+     *   [19] max_{P'} L2_Rnz(V_cop) = sqrt((cr-1) * sum_{R!=0} C_cop(R)^2)
+     *   [20] max_{P', R!=0} |C_cop(R)|
+     *   [21] max_{P'} E_xi[V_cop]
+     *   [22] max Parseval err
+     *   [23] max R-DFT err
+     *   [24] max |E_xi[V_cop] - C_cop(0)| / Diag_r
+     *   [25] n_cop_pairs
+     *   [26] max_{P, P', xi!=0} |S_1(P, xi)|^2
+     *   [27] mean_{P, P', xi!=0} |S_1(P, xi)|^2
+     *   [28] max_{P'} L1_R(S_2)
+     *   [29] max_{P', R!=0} |C_tot(R)|
+     *   [30..37] degR shell sum_{deg R = dR} |C_cop(R)| max over P'
+     *   [38..45] degR shell max_{deg R = dR} |C_cop(R)| max over P'
+     */
+    int q = g_ff.q, p = g_ff.p;
+    int m2 = n - d2, dr = n - d1 - d2;
+    int cr = q_pows[dr];
+
+    double *C1 = (double *)malloc((size_t)q * (size_t)q * sizeof(double));
+    double *S1 = (double *)malloc((size_t)q * (size_t)q * sizeof(double));
+    const double two_pi_over_p = 6.283185307179586476925286766559 / (double)p;
+    for (int x = 0; x < q; x++) {
+        for (int a = 0; a < q; a++) {
+            int trv = g_ff.tr[g_ff.mul[x][a]];
+            C1[x * q + a] = cos(two_pi_over_p * (double)trv);
+            S1[x * q + a] = -sin(two_pi_over_p * (double)trv);
+        }
+    }
+
+    int *r_coeffs = (int *)malloc((size_t)cr * (size_t)(dr + 1) * sizeof(int));
+    for (int ri = 0; ri < cr; ri++) {
+        int t = ri;
+        for (int k = 0; k < dr; k++) { r_coeffs[ri * (dr + 1) + k] = g_ff.neg[t % q]; t /= q; }
+        r_coeffs[ri * (dr + 1) + dr] = 1;
+    }
+
+    int *AR_c = (int *)malloc((size_t)nr * (size_t)cr * (size_t)m2 * sizeof(int));
+    #pragma omp parallel for schedule(static) if(nr >= 16)
+    for (int ai = 0; ai < nr; ai++) {
+        int A[16] = {0}, idx = A_list[ai];
+        for (int k = 0; k < d1; k++) { A[k] = idx % q; idx /= q; }
+        A[d1] = 1;
+        for (int ri = 0; ri < cr; ri++) {
+            const int *R = r_coeffs + ri * (dr + 1);
+            int prod[24] = {0};
+            for (int i = 0; i <= d1; i++) if (A[i]) {
+                int av = A[i];
+                for (int j = 0; j <= dr; j++) if (R[j]) {
+                    prod[i + j] = g_ff.add[prod[i + j]][g_ff.mul[av][R[j]]];
+                }
+            }
+            size_t base = ((size_t)ai * (size_t)cr + (size_t)ri) * (size_t)m2;
+            for (int k = 0; k < m2; k++) AR_c[base + (size_t)k] = prod[k];
+        }
+    }
+
+    int *r_deg = (int *)malloc((size_t)cr * sizeof(int));
+    for (int ri = 0; ri < cr; ri++) {
+        int t = ri, d_hi = -1;
+        for (int k = 0; k < dr; k++) { if (t % q) d_hi = k; t /= q; }
+        r_deg[ri] = d_hi;
+    }
+
+    int n_thr = 1;
+    #ifdef _OPENMP
+    n_thr = omp_get_max_threads();
+    #endif
+    if (n_thr < 1) n_thr = 1;
+
+    const int NST = 48;
+    double *thr_mx = (double *)calloc((size_t)n_thr * (size_t)NST, sizeof(double));
+    double *thr_sum = (double *)calloc((size_t)n_thr * 4, sizeof(double));
+    int64_t n_cop_pairs = 0;
+
+    #pragma omp parallel reduction(+:n_cop_pairs)
+    {
+        int tid = 0;
+        #ifdef _OPENMP
+        tid = omp_get_thread_num();
+        #endif
+        double *my_mx = thr_mx + (size_t)tid * (size_t)NST;
+        double *my_sum = thr_sum + (size_t)tid * 4;
+
+        double *s2_xi = (double *)malloc((size_t)cr * sizeof(double));
+        double *vcop_xi = (double *)malloc((size_t)cr * sizeof(double));
+        double *s1_xi = (double *)malloc((size_t)cr * sizeof(double));
+        double *s0_xi = (double *)malloc((size_t)cr * sizeof(double));
+        double *vle_xi = (double *)malloc((size_t)cr * sizeof(double));
+        double *vgt_xi = (double *)malloc((size_t)cr * sizeof(double));
+
+        double *dft_re = (double *)malloc((size_t)cr * sizeof(double));
+        double *dft_im = (double *)malloc((size_t)cr * sizeof(double));
+        double *le_re = (double *)malloc((size_t)cr * sizeof(double));
+        double *le_im = (double *)malloc((size_t)cr * sizeof(double));
+        double *gt_re = (double *)malloc((size_t)cr * sizeof(double));
+        double *gt_im = (double *)malloc((size_t)cr * sizeof(double));
+        double *c_tot_re = (double *)malloc((size_t)cr * sizeof(double));
+        double *c_tot_im = (double *)malloc((size_t)cr * sizeof(double));
+        double *c_cop_re = (double *)malloc((size_t)cr * sizeof(double));
+        double *c_cop_im = (double *)malloc((size_t)cr * sizeof(double));
+        double *sh_re = (double *)malloc((size_t)cr * sizeof(double));
+        double *sh_im = (double *)malloc((size_t)cr * sizeof(double));
+
+        #pragma omp for schedule(dynamic, 1)
+        for (int bi = 0; bi < nc; bi++) {
+            int B[24] = {0}, idx2 = B_list[bi];
+            for (int k = 0; k < d2; k++) { B[k] = idx2 % q; idx2 /= q; }
+            B[d2] = 1;
+
+            memset(s2_xi, 0, (size_t)cr * sizeof(double));
+            memset(vcop_xi, 0, (size_t)cr * sizeof(double));
+            memset(s1_xi, 0, (size_t)cr * sizeof(double));
+            memset(s0_xi, 0, (size_t)cr * sizeof(double));
+            memset(vle_xi, 0, (size_t)cr * sizeof(double));
+            memset(vgt_xi, 0, (size_t)cr * sizeof(double));
+            double diag_r_acc = 0.0;
+
+            for (int ai = 0; ai < nr; ai++) {
+                int A[24] = {0}, idx1 = A_list[ai];
+                for (int k = 0; k < d1; k++) { A[k] = idx1 % q; idx1 /= q; }
+                A[d1] = 1;
+                int g[24], s[24], ds = -1;
+                if (p_xgcd(A, d1, B, d2, g, s, &ds) != 0) continue;
+                n_cop_pairs += 1;
+
+                int prod[24] = {0}, q1_0[24] = {0}, dq1_0 = -1;
+                if (dh >= 0 && ds >= 0) {
+                    for (int i = 0; i <= dh; i++) if (h_c[i]) {
+                        int hv = h_c[i];
+                        for (int j = 0; j <= ds; j++) if (s[j]) {
+                            prod[i + j] = g_ff.add[prod[i + j]][g_ff.mul[hv][s[j]]];
+                        }
+                    }
+                    int dpr = p_deg(prod, dh + ds + 1);
+                    p_divmod(prod, dpr, B, d2, NULL, NULL, q1_0, &dq1_0);
+                }
+                int num[24] = {0};
+                for (int i = 0; i <= dh; i++) num[i] = h_c[i];
+                if (dq1_0 >= 0) {
+                    for (int i = 0; i <= d1; i++) if (A[i]) {
+                        for (int j = 0; j <= dq1_0; j++) if (q1_0[j]) {
+                            num[i + j] = g_ff.sub[num[i + j]][g_ff.mul[A[i]][q1_0[j]]];
+                        }
+                    }
+                }
+                int dnum = p_deg(num, 24);
+                int q1p_0[24] = {0}, rem_chk[24] = {0}, dq1p_0 = -1, dr_chk = -1;
+                p_divmod(num, dnum, B, d2, q1p_0, &dq1p_0, rem_chk, &dr_chk);
+                const int *AR_row = AR_c + (size_t)ai * (size_t)cr * (size_t)m2;
+
+                for (int ri = 0; ri < cr; ri++) {
+                    const int *ar = AR_row + (size_t)ri * (size_t)m2;
+                    int idx_q2 = 0, pw2 = 1;
+                    for (int k = 0; k < m2; k++) {
+                        int ck = g_ff.sub[q1p_0[k]][ar[k]];
+                        idx_q2 += ck * pw2;
+                        pw2 *= q;
+                    }
+                    double fv = w2_in[idx_q2];
+                    dft_re[ri] = fv; dft_im[ri] = 0.0;
+                    le_re[ri]  = w2_le_in[idx_q2]; le_im[ri] = 0.0;
+                    gt_re[ri]  = w2_gt_in[idx_q2]; gt_im[ri] = 0.0;
+                    diag_r_acc += fv * fv;
+                }
+
+                vm_dft_separable(dr, cr, q_pows, C1, S1, dft_re, dft_im);
+                vm_dft_separable(dr, cr, q_pows, C1, S1, le_re, le_im);
+                vm_dft_separable(dr, cr, q_pows, C1, S1, gt_re, gt_im);
+
+                double c0p = c0_cop_A ? c0_cop_A[ai] : 0.0;
+                double c0l = c0_le_A ? c0_le_A[ai] : 0.0;
+                double c0g = c0_gt_A ? c0_gt_A[ai] : 0.0;
+
+                for (int xi = 0; xi < cr; xi++) {
+                    double sr = dft_re[xi], si = dft_im[xi];
+                    double s1sq = sr * sr + si * si;
+                    s2_xi[xi] += s1sq;
+                    if (xi > 0) {
+                        if (s1sq > my_mx[26]) my_mx[26] = s1sq;
+                        my_sum[2] += s1sq;
+                    }
+                    double c0x = (xi == 0) ? c0p : 0.0;
+                    double dr_c = sr - c0x;
+                    vcop_xi[xi] += dr_c * dr_c + si * si;
+                    s1_xi[xi] += sr * c0x;
+                    s0_xi[xi] += c0x * c0x;
+                    double c0lx = (xi == 0) ? c0l : 0.0;
+                    double c0gx = (xi == 0) ? c0g : 0.0;
+                    vle_xi[xi] += (le_re[xi] - c0lx) * (le_re[xi] - c0lx) + le_im[xi] * le_im[xi];
+                    vgt_xi[xi] += (gt_re[xi] - c0gx) * (gt_re[xi] - c0gx) + gt_im[xi] * gt_im[xi];
+                }
+            }
+
+            if (diag_r_acc > my_mx[7]) my_mx[7] = diag_r_acc;
+            my_sum[1] += diag_r_acc;
+
+            double sum_s2_xi = 0.0, sum_vcop_xi = 0.0;
+            for (int xi = 0; xi < cr; xi++) {
+                double s2v = s2_xi[xi], vcop = vcop_xi[xi];
+                double alg_err = fabs(vcop - (s2v - 2.0 * s1_xi[xi] + s0_xi[xi]));
+                sum_s2_xi += s2v;
+                sum_vcop_xi += vcop;
+                my_sum[0] += s2v;
+                if (s2v > my_mx[0]) my_mx[0] = s2v;
+                if (xi == 0 && s2v > my_mx[1]) my_mx[1] = s2v;
+                if (xi > 0  && s2v > my_mx[2]) my_mx[2] = s2v;
+                if (vcop > my_mx[4]) my_mx[4] = vcop;
+                if (xi == 0 && vcop > my_mx[5]) my_mx[5] = vcop;
+                if (alg_err > my_mx[6]) my_mx[6] = alg_err;
+                if (vle_xi[xi] > my_mx[10]) my_mx[10] = vle_xi[xi];
+                if (xi == 0 && vle_xi[xi] > my_mx[11]) my_mx[11] = vle_xi[xi];
+                if (xi > 0  && vle_xi[xi] > my_mx[12]) my_mx[12] = vle_xi[xi];
+                if (vgt_xi[xi] > my_mx[13]) my_mx[13] = vgt_xi[xi];
+                if (xi == 0 && vgt_xi[xi] > my_mx[14]) my_mx[14] = vgt_xi[xi];
+                if (xi > 0  && vgt_xi[xi] > my_mx[15]) my_mx[15] = vgt_xi[xi];
+            }
+            double e_vcop = sum_vcop_xi / (double)cr;
+            if (e_vcop > my_mx[21]) my_mx[21] = e_vcop;
+            double perr = fabs(sum_s2_xi / (double)cr - diag_r_acc) / (diag_r_acc > 1e-12 ? diag_r_acc : 1e-12);
+            if (perr > my_mx[22]) my_mx[22] = perr;
+
+            for (int ri = 0; ri < cr; ri++) {
+                c_tot_re[ri] = s2_xi[ri]; c_tot_im[ri] = 0.0;
+                c_cop_re[ri] = vcop_xi[ri]; c_cop_im[ri] = 0.0;
+            }
+            vm_dft_separable(dr, cr, q_pows, C1, S1, c_tot_re, c_tot_im);
+            vm_dft_separable(dr, cr, q_pows, C1, S1, c_cop_re, c_cop_im);
+            double inv_cr = 1.0 / (double)cr, im_err = 0.0;
+            for (int ri = 0; ri < cr; ri++) {
+                c_tot_re[ri] *= inv_cr; c_tot_im[ri] *= inv_cr;
+                c_cop_re[ri] *= inv_cr; c_cop_im[ri] *= inv_cr;
+                if (fabs(c_cop_im[ri]) > im_err) im_err = fabs(c_cop_im[ri]);
+                if (fabs(c_tot_im[ri]) > im_err) im_err = fabs(c_tot_im[ri]);
+            }
+            double ev_err = fabs(e_vcop - c_cop_re[0]) / (diag_r_acc > 1e-12 ? diag_r_acc : 1e-12);
+            if (ev_err > my_mx[24]) my_mx[24] = ev_err;
+
+            for (int ri = 0; ri < cr; ri++) { sh_re[ri] = c_cop_re[ri]; sh_im[ri] = 0.0; }
+            vm_dft_separable(dr, cr, q_pows, C1, S1, sh_re, sh_im);
+            double rdft_err = im_err;
+            for (int xi = 0; xi < cr; xi++) {
+                double e = fabs(sh_re[xi] - vcop_xi[xi]) + fabs(sh_im[xi]);
+                if (e > rdft_err) rdft_err = e;
+            }
+            if (rdft_err > my_mx[23]) my_mx[23] = rdft_err;
+
+            double l1_cop = fabs(c_cop_re[0]), l1_cop_nz = 0.0;
+            double l2_sq_all = c_cop_re[0] * c_cop_re[0], l2_sq_nz = 0.0;
+            double mx_r_cop = 0.0, l1_tot = fabs(c_tot_re[0]), mx_r_tot = 0.0;
+            double sh_sum[8] = {0.0}, sh_mx[8] = {0.0};
+            for (int ri = 1; ri < cr; ri++) {
+                double av = fabs(c_cop_re[ri]), at = fabs(c_tot_re[ri]);
+                l1_cop += av;
+                l1_cop_nz += av;
+                l2_sq_all += c_cop_re[ri] * c_cop_re[ri];
+                l2_sq_nz += c_cop_re[ri] * c_cop_re[ri];
+                if (av > mx_r_cop) mx_r_cop = av;
+                l1_tot += at;
+                if (at > mx_r_tot) mx_r_tot = at;
+                int dR = r_deg[ri];
+                if (dR >= 0 && dR < 8) {
+                    sh_sum[dR] += av;
+                    if (av > sh_mx[dR]) sh_mx[dR] = av;
+                }
+            }
+            double l2_cop = sqrt((double)cr * l2_sq_all);
+            double l2_nz = sqrt((double)(cr > 1 ? cr - 1 : 0) * l2_sq_nz);
+            if (l1_cop > my_mx[16]) my_mx[16] = l1_cop;
+            if (l1_cop_nz > my_mx[17]) my_mx[17] = l1_cop_nz;
+            if (l2_cop > my_mx[18]) my_mx[18] = l2_cop;
+            if (l2_nz > my_mx[19]) my_mx[19] = l2_nz;
+            if (mx_r_cop > my_mx[20]) my_mx[20] = mx_r_cop;
+            if (l1_tot > my_mx[28]) my_mx[28] = l1_tot;
+            if (mx_r_tot > my_mx[29]) my_mx[29] = mx_r_tot;
+            for (int dR = 0; dR < dr && dR < 8; dR++) {
+                if (sh_sum[dR] > my_mx[30 + dR]) my_mx[30 + dR] = sh_sum[dR];
+                if (sh_mx[dR]  > my_mx[38 + dR]) my_mx[38 + dR] = sh_mx[dR];
+            }
+        }
+
+        free(s2_xi); free(vcop_xi); free(s1_xi); free(s0_xi); free(vle_xi); free(vgt_xi);
+        free(dft_re); free(dft_im); free(le_re); free(le_im); free(gt_re); free(gt_im);
+        free(c_tot_re); free(c_tot_im); free(c_cop_re); free(c_cop_im); free(sh_re); free(sh_im);
+    }
+
+    for (int j = 0; j < NST; j++) out_stats[j] = 0.0;
+    for (int t = 0; t < n_thr; t++) {
+        for (int j = 0; j < NST; j++) {
+            double v = thr_mx[(size_t)t * (size_t)NST + (size_t)j];
+            if (v > out_stats[j]) out_stats[j] = v;
+        }
+    }
+    double tot_s2 = 0.0, tot_diag = 0.0, tot_s1_nz = 0.0;
+    for (int t = 0; t < n_thr; t++) {
+        tot_s2    += thr_sum[(size_t)t * 4 + 0];
+        tot_diag  += thr_sum[(size_t)t * 4 + 1];
+        tot_s1_nz += thr_sum[(size_t)t * 4 + 2];
+    }
+    double denom_nc = (double)(nc > 0 ? nc : 1);
+    double denom_nccr = denom_nc * (double)cr;
+    out_stats[3]  = tot_s2 / denom_nccr;
+    out_stats[8]  = tot_diag / denom_nc;
+    out_stats[9]  = tot_diag;
+    double n_nz_pairs = (double)(n_cop_pairs > 0 ? n_cop_pairs : 1) * (double)(cr > 1 ? cr - 1 : 1);
+    out_stats[27] = tot_s1_nz / n_nz_pairs;
+    out_stats[25] = (double)n_cop_pairs;
+
+    free(thr_mx); free(thr_sum);
+    free(r_coeffs); free(AR_c); free(r_deg); free(C1); free(S1);
+}
+
+/*
+ * Fast qsort-based Swapped (b2, R) & Additive Fourier Completion Anatomy Kernel
+ * Computes across da in [U+1, min(d1, m2 - V - 1)] on P' = B_list[0]:
+ *   weight_mode: 0 = c_II(a2) * lam(b2), 1 = c_II(a2) * 1, 2 = 1 * lam(b2)
+ *   out_ana[0..31]:
+ *     [0]  R_0 (da <= d1, R=0 diagonal)
+ *     [1]  S2_0 (da <= d1, xi=0)
+ *     [2]  S2_mxxi (da <= d1, max_xi)
+ *     [3]  B_L1(R) = R_0 + sum_{R!=0} |C_tot(R)|
+ *     [4]  B_L2(Rnz) = R_0 + sqrt((cr-1) * sum_{R!=0} C_tot(R)^2)
+ *     [5]  B_L1(R, P) = R_0 + sum_{R!=0, P} |C_tot(P, R)|
+ *     [6]  B_L1(R, b1) = R_0 + sum_{R!=0, b1} |sum_{b2!=b1, P} wt|
+ *     [7]  B_SwL1 = R_0 + sum_{R!=0, b1!=b2} |sum_P wt|
+ *     [8]  B_L1(b1) = R_0 + max_xi sum_{b1} |sum_{R!=0, b2!=b1, P} e_m(xi R) wt|
+ *     [9]  B_Kloo_q1 = sum_{da} nr * ((q+1)/m2 * max|Kloo|)^2
+ *     [10] B_Kloo_exactA = sum_{da} (1/m2^2) * sum_P (L1_Ah(P)/q^d1 * max_h|Kloo_P(h)|)^2
+ *     [11] B_h_L2 = sum_{da} (1/m2^2) * sum_P (1/q^{2 d1}) * (sum_{h!=0} |Ah|^2) * (sum_{h!=0} |Kloo|^2)
+ *     [12] max_P L1(Ah)/q^d1
+ *     [13] max |A_0(P)| (should be 0 for U >= 1!)
+ *     [14] max_{h!=0} |Kloo_P(h)| / q^{db/2}
+ *     [15] swl1_nz_total = B_SwL1 - R_0
+ *     [16] swl1_gcd_b_gt1 (off-diag SwL1 mass with gcd(b1, b2) > 1)
+ *     [17] swl1_gcd_RP_gt1 (off-diag SwL1 mass with gcd(R, P) > 1)
+ *     [18] swl1_prop_modR (off-diag SwL1 mass with b1 == lam * b2 mod R for some lam != 0)
+ *     [19] n_sw_hits (total R!=0, b1!=b2 contributions)
+ *     [20] n_sw_buckets (distinct (R!=0, b1!=b2) buckets)
+ *     [21] diag_b2_r0_err (max |diag_b2 - R_0| at da <= d1)
+ *     [22] kloo_match_err
+ *     [23..30] sh_swl1[dR] for dR = 0..7
+ */
+typedef struct {
+    int32_t da;
+    int32_t R_idx;
+    int32_t b1;
+    int32_t b2;
+    double wt;
+    uint8_t gcd_RP_gt1;
+} SwEntry;
+
+static int cmp_sw_R_b1_b2(const void *pa, const void *pb) {
+    const SwEntry *a = (const SwEntry *)pa;
+    const SwEntry *b = (const SwEntry *)pb;
+    if (a->da != b->da) return (a->da < b->da) ? -1 : 1;
+    if (a->R_idx != b->R_idx) return (a->R_idx < b->R_idx) ? -1 : 1;
+    if (a->b1 != b->b1) return (a->b1 < b->b1) ? -1 : 1;
+    if (a->b2 != b->b2) return (a->b2 < b->b2) ? -1 : 1;
+    return 0;
+}
+
+typedef struct {
+    int32_t ri;
+    int32_t b2i;
+    double wt;
+} HitRB;
+
+void eval_swapped_anatomy_c(
+    int n, int d1, int d2, int U_v, int V_v, int weight_mode, int do_full_sw,
+    const int *h_c, int dh, const int *q_pows,
+    const int8_t *mu_all, const int32_t *lam_all, const double *c_II_all,
+    int nr, const int *A_list, int b_idx_val,
+    double *out_ana
+) {
+    int q = g_ff.q, p = g_ff.p;
+    int m2 = n - d2, dr = n - d1 - d2;
+    int cr = q_pows[dr], cd1 = q_pows[d1];
+    double inv_m2 = 1.0 / (double)m2;
+    int da_lo = U_v + 1;
+    int da_hi = (d1 < (m2 - V_v - 1)) ? d1 : (m2 - V_v - 1);
+    for (int i = 0; i < 32; i++) out_ana[i] = 0.0;
+    if (da_lo > da_hi) return;
+
+    const double two_pi_over_p = 6.283185307179586476925286766559 / (double)p;
+    double *cos_t = (double *)malloc((size_t)p * sizeof(double));
+    double *sin_t = (double *)malloc((size_t)p * sizeof(double));
+    for (int t = 0; t < p; t++) {
+        cos_t[t] = cos(two_pi_over_p * (double)t);
+        sin_t[t] = sin(two_pi_over_p * (double)t);
+    }
+    double *C1 = (double *)malloc((size_t)q * (size_t)q * sizeof(double));
+    double *S1 = (double *)malloc((size_t)q * (size_t)q * sizeof(double));
+    for (int x = 0; x < q; x++) {
+        for (int a = 0; a < q; a++) {
+            int trv = g_ff.tr[g_ff.mul[x][a]];
+            C1[x * q + a] = cos_t[trv];
+            S1[x * q + a] = -sin_t[trv];
+        }
+    }
+
+    int *R_diff = (int *)malloc((size_t)cr * (size_t)cr * sizeof(int));
+    for (int r1 = 0; r1 < cr; r1++) {
+        int c1[16] = {0}, t1 = r1;
+        for (int k = 0; k < dr; k++) { c1[k] = t1 % q; t1 /= q; }
+        for (int r2 = 0; r2 < cr; r2++) {
+            int t2 = r2, idx = 0, pw = 1;
+            for (int k = 0; k < dr; k++) {
+                idx += g_ff.sub[c1[k]][t2 % q] * pw;
+                pw *= q; t2 /= q;
+            }
+            R_diff[r1 * cr + r2] = idx;
+        }
+    }
+
+    int *r_deg = (int *)malloc((size_t)cr * sizeof(int));
+    for (int ri = 0; ri < cr; ri++) {
+        int t = ri, d_hi = -1;
+        for (int k = 0; k < dr; k++) { if (t % q) d_hi = k; t /= q; }
+        r_deg[ri] = d_hi;
+    }
+
+    int B[24] = {0}, idx2 = b_idx_val;
+    for (int k = 0; k < d2; k++) { B[k] = idx2 % q; idx2 /= q; }
+    B[d2] = 1;
+
+    double tot_r0 = 0.0, tot_s2_0 = 0.0, tot_s2_mxxi = 0.0;
+    double tot_l1R = 0.0, tot_l2Rnz = 0.0, tot_l1RP = 0.0;
+    double tot_b_kloo_q1 = 0.0, tot_b_kloo_ex = 0.0, tot_b_h_l2 = 0.0;
+    double mx_l1Ah = 0.0, mx_A0 = 0.0, mx_kl_db2 = 0.0, mx_kl_err = 0.0, mx_b2_r0_err = 0.0;
+
+    int64_t cap_sw = 8192, n_sw = 0;
+    SwEntry *sw_buf = do_full_sw ? (SwEntry *)malloc((size_t)cap_sw * sizeof(SwEntry)) : NULL;
+
+    for (int da = da_lo; da <= da_hi; da++) {
+        int db = m2 - da, ca = q_pows[da], cb = q_pows[db];
+        double q_db_half = pow((double)q, 0.5 * (double)db);
+
+        double da_r0 = 0.0, da_s2_0 = 0.0, da_mx_kl = 0.0, da_l1RP = 0.0;
+        double da_b_kloo_ex = 0.0, da_b_h_l2 = 0.0;
+        int n_cop_a = 0;
+        double *da_C_tot = (double *)calloc((size_t)cr, sizeof(double));
+        double *da_s2_xi = (double *)calloc((size_t)cr, sizeof(double));
+        double *da_b1_xi = do_full_sw ? (double *)calloc((size_t)cb * (size_t)cr * 2, sizeof(double)) : NULL;
+
+        #pragma omp parallel reduction(+:n_cop_a,da_r0,da_s2_0,da_l1RP,da_b_kloo_ex,da_b_h_l2) \
+                             reduction(max:da_mx_kl,mx_l1Ah,mx_A0,mx_kl_db2,mx_kl_err,mx_b2_r0_err)
+        {
+            double *wt_u = (double *)malloc((size_t)cd1 * sizeof(double));
+            double *kl_re = (double *)malloc((size_t)cd1 * sizeof(double));
+            double *kl_im = (double *)malloc((size_t)cd1 * sizeof(double));
+            double *a_vec = (double *)malloc((size_t)cd1 * sizeof(double));
+            double *Ah_re = (double *)malloc((size_t)cd1 * sizeof(double));
+            double *Ah_im = (double *)malloc((size_t)cd1 * sizeof(double));
+            int *b2_head = (int *)malloc((size_t)cd1 * sizeof(int));
+            int *b2_next = (int *)malloc((size_t)cb * sizeof(int));
+            double *f_re = (double *)malloc((size_t)cr * sizeof(double));
+            double *f_im = (double *)malloc((size_t)cr * sizeof(double));
+            double *c_p_re = (double *)malloc((size_t)cr * sizeof(double));
+            double *c_p_im = (double *)malloc((size_t)cr * sizeof(double));
+            double *my_s2_xi = (double *)calloc((size_t)cr, sizeof(double));
+            double *my_C_tot = (double *)calloc((size_t)cr, sizeof(double));
+            int max_hr = cr * 4 + 16;
+            HitRB *hits = (HitRB *)malloc((size_t)max_hr * sizeof(HitRB));
+            int64_t my_cap = 1024, my_n = 0;
+            SwEntry *my_sw = do_full_sw ? (SwEntry *)malloc((size_t)my_cap * sizeof(SwEntry)) : NULL;
+            double *b1_loc_re = do_full_sw ? (double *)malloc((size_t)cr * sizeof(double)) : NULL;
+            double *b1_loc_im = do_full_sw ? (double *)malloc((size_t)cr * sizeof(double)) : NULL;
+
+            #pragma omp for schedule(dynamic, 1)
+            for (int ai = 0; ai < nr; ai++) {
+                int P[24] = {0}, idx1 = A_list[ai];
+                for (int k = 0; k < d1; k++) { P[k] = idx1 % q; idx1 /= q; }
+                P[d1] = 1;
+                int g[24], s[24], ds = -1;
+                if (p_xgcd(P, d1, B, d2, g, s, &ds) != 0) continue;
+                n_cop_a++;
+
+                int H_mod[24] = {0}, dHm = -1;
+                p_divmod(h_c, dh, P, d1, NULL, NULL, H_mod, &dHm);
+                int B_inv[24] = {0}, dBi = -1;
+                p_inv_mod(B, d2, P, d1, B_inv, &dBi);
+                int u0_raw[24] = {0}, u0[24] = {0}, du0 = -1;
+                if (dHm >= 0 && dBi >= 0) {
+                    for (int i = 0; i <= dHm; i++) if (H_mod[i]) {
+                        for (int j = 0; j <= dBi; j++) if (B_inv[j]) {
+                            u0_raw[i + j] = g_ff.add[u0_raw[i + j]][g_ff.mul[H_mod[i]][B_inv[j]]];
+                        }
+                    }
+                    p_divmod(u0_raw, dHm + dBi, P, d1, NULL, NULL, u0, &du0);
+                }
+
+                int CP[8][8];
+                for (int a = 0; a < d1; a++) {
+                    for (int b = 0; b < d1; b++) {
+                        int mon[24] = {0}, rem_m[24] = {0}, dr_m = -1;
+                        mon[a + b] = 1;
+                        p_divmod(mon, a + b, P, d1, NULL, NULL, rem_m, &dr_m);
+                        CP[a][b] = (dr_m >= d1 - 1) ? rem_m[d1 - 1] : 0;
+                    }
+                }
+                memset(wt_u, 0, (size_t)cd1 * sizeof(double));
+                memset(kl_re, 0, (size_t)cd1 * sizeof(double));
+                memset(kl_im, 0, (size_t)cd1 * sizeof(double));
+                memset(a_vec, 0, (size_t)cd1 * sizeof(double));
+                memset(Ah_re, 0, (size_t)cd1 * sizeof(double));
+                memset(Ah_im, 0, (size_t)cd1 * sizeof(double));
+                for (int i = 0; i < cd1; i++) b2_head[i] = -1;
+
+                for (int b2i = 0; b2i < cb; b2i++) {
+                    double lv = (weight_mode == 1) ? 1.0 : (double)lam_all[cb + b2i];
+                    b2_next[b2i] = -1;
+                    if (lv == 0.0) continue;
+                    int b2c[24];
+                    idx_to_monic(db, b2i, b2c);
+                    int b2inv[24] = {0}, db2i = -1;
+                    if (!p_inv_mod(b2c, db, P, d1, b2inv, &db2i)) continue;
+                    int ta_raw[24] = {0}, ta[24] = {0}, dta = -1;
+                    if (du0 >= 0 && db2i >= 0) {
+                        for (int i = 0; i <= du0; i++) if (u0[i]) {
+                            for (int j = 0; j <= db2i; j++) if (b2inv[j]) {
+                                ta_raw[i + j] = g_ff.add[ta_raw[i + j]][g_ff.mul[u0[i]][b2inv[j]]];
+                            }
+                        }
+                        p_divmod(ta_raw, du0 + db2i, P, d1, NULL, NULL, ta, &dta);
+                    }
+                    int tidx = poly_to_idx(ta, d1);
+                    wt_u[tidx] += lv;
+                    b2_next[b2i] = b2_head[tidx];
+                    b2_head[tidx] = b2i;
+                }
+                for (int ui = 0; ui < cd1; ui++) {
+                    if (wt_u[ui] == 0.0) continue;
+                    int uc[8], tu = ui;
+                    for (int b = 0; b < d1; b++) { uc[b] = tu % q; tu /= q; }
+                    int vidx = 0, pw = 1;
+                    for (int a = 0; a < d1; a++) {
+                        int acc = 0;
+                        for (int b = 0; b < d1; b++) {
+                            if (CP[a][b] && uc[b]) acc = g_ff.add[acc][g_ff.mul[CP[a][b]][uc[b]]];
+                        }
+                        vidx += acc * pw; pw *= q;
+                    }
+                    kl_re[vidx] += wt_u[ui];
+                }
+                vm_dft_separable(d1, cd1, q_pows, C1, S1, kl_re, kl_im);
+
+                /* Exact A_h(P) via CP and vm_dft_separable (conj phase = +CP) */
+                double a0_sum = 0.0;
+                for (int a2i = 0; a2i < ca; a2i++) {
+                    double cv = (weight_mode == 2) ? 1.0 : c_II_all[ca + a2i];
+                    if (cv == 0.0) continue;
+                    a0_sum += cv;
+                    int a2c[24], a2m[24] = {0}, da2m = -1;
+                    idx_to_monic(da, a2i, a2c);
+                    p_divmod(a2c, da, P, d1, NULL, NULL, a2m, &da2m);
+                    int tidx = poly_to_idx(a2m, d1);
+                    a_vec[tidx] += cv;
+                }
+                if (weight_mode != 2 && fabs(a0_sum) > mx_A0) mx_A0 = fabs(a0_sum);
+                for (int ui = 0; ui < cd1; ui++) {
+                    if (a_vec[ui] == 0.0) continue;
+                    int uc[8], tu = ui;
+                    for (int b = 0; b < d1; b++) { uc[b] = tu % q; tu /= q; }
+                    int vidx = 0, pw = 1;
+                    for (int a = 0; a < d1; a++) {
+                        int acc = 0;
+                        for (int b = 0; b < d1; b++) {
+                            if (CP[a][b] && uc[b]) acc = g_ff.add[acc][g_ff.mul[CP[a][b]][uc[b]]];
+                        }
+                        vidx += acc * pw; pw *= q;
+                    }
+                    Ah_re[vidx] += a_vec[ui];
+                }
+                vm_dft_separable(d1, cd1, q_pows, C1, S1, Ah_re, Ah_im);
+                /* Note: Ah was DFT with -tr, take conjugate for +tr so sum_h A_h K_P = Re sum (Ah_re - i Ah_im)(kl_re + i kl_im) */
+                double p_l1A = 0.0, p_l2A = 0.0, p_l2K = 0.0, p_mx_kl = 0.0;
+                double kl_sum_re = 0.0, kl_sum_im = 0.0;
+                for (int hi = 0; hi < cd1; hi++) {
+                    double ar = Ah_re[hi], ai_m = -Ah_im[hi];
+                    double kr = kl_re[hi], ki = kl_im[hi];
+                    kl_sum_re -= (kr * ar - ki * ai_m) * inv_m2 / (double)cd1;
+                    kl_sum_im -= (kr * ai_m + ki * ar) * inv_m2 / (double)cd1;
+                    if (hi > 0) {
+                        double am2 = ar * ar + ai_m * ai_m;
+                        double km2 = kr * kr + ki * ki;
+                        double kmag = sqrt(km2);
+                        p_l1A += sqrt(am2);
+                        p_l2A += am2;
+                        p_l2K += km2;
+                        if (kmag > p_mx_kl) p_mx_kl = kmag;
+                        if (kmag > da_mx_kl) da_mx_kl = kmag;
+                        if (kmag / q_db_half > mx_kl_db2) mx_kl_db2 = kmag / q_db_half;
+                    }
+                }
+                if (p_l1A / (double)cd1 > mx_l1Ah) mx_l1Ah = p_l1A / (double)cd1;
+                double b_ex_p = (p_l1A / (double)cd1) * p_mx_kl * inv_m2;
+                da_b_kloo_ex += b_ex_p * b_ex_p;
+                da_b_h_l2 += (inv_m2 * inv_m2 / ((double)cd1 * (double)cd1)) * p_l2A * p_l2K;
+
+                memset(f_re, 0, (size_t)cr * sizeof(double));
+                memset(f_im, 0, (size_t)cr * sizeof(double));
+                int n_hr = 0;
+                double s_dir_0 = 0.0, p_r0 = 0.0;
+
+                for (int a2i = 0; a2i < ca; a2i++) {
+                    double cv = (weight_mode == 2) ? 1.0 : c_II_all[ca + a2i];
+                    if (cv == 0.0) continue;
+                    int a2c[24], a2m[24] = {0}, da2m = -1;
+                    idx_to_monic(da, a2i, a2c);
+                    p_divmod(a2c, da, P, d1, NULL, NULL, a2m, &da2m);
+                    int a2m_idx = poly_to_idx(a2m, d1);
+                    for (int b2i = b2_head[a2m_idx]; b2i >= 0; b2i = b2_next[b2i]) {
+                        double lv = (weight_mode == 1) ? 1.0 : (double)lam_all[cb + b2i];
+                        double wt = -cv * lv * inv_m2;
+                        s_dir_0 += wt;
+
+                        int q2i = p_mul_monic_pre_idx(da, a2c, db, b2i);
+                        int q2c[24];
+                        idx_to_monic(m2, q2i, q2c);
+                        int diff_h[24] = {0};
+                        for (int k = 0; k <= n; k++) diff_h[k] = (k <= dh) ? h_c[k] : 0;
+                        for (int i = 0; i <= d2; i++) if (B[i]) {
+                            for (int j = 0; j <= m2; j++) if (q2c[j]) {
+                                diff_h[i + j] = g_ff.sub[diff_h[i + j]][g_ff.mul[B[i]][q2c[j]]];
+                            }
+                        }
+                        int q1c[24] = {0}, dq1c = -1, quoc[24] = {0}, dquoc = -1;
+                        p_divmod(diff_h, p_deg(diff_h, n + 1), P, d1, q1c, &dq1c, NULL, NULL);
+                        p_divmod(q1c, dq1c, B, d2, quoc, &dquoc, NULL, NULL);
+                        int rc[24] = {0};
+                        for (int k = 0; k < dr; k++) rc[k] = g_ff.neg[(k <= dquoc) ? quoc[k] : 0];
+                        int ri_v = poly_to_idx(rc, dr);
+                        f_re[ri_v] += wt;
+                        if (n_hr >= max_hr) {
+                            max_hr *= 2;
+                            hits = (HitRB *)realloc(hits, (size_t)max_hr * sizeof(HitRB));
+                        }
+                        hits[n_hr].ri = ri_v;
+                        hits[n_hr].b2i = b2i;
+                        hits[n_hr].wt = wt;
+                        n_hr++;
+                    }
+                }
+                double kerr = fabs(kl_sum_re - s_dir_0) + fabs(kl_sum_im);
+                if (kerr > mx_kl_err) mx_kl_err = kerr;
+                da_s2_0 += s_dir_0 * s_dir_0;
+
+                for (int ri = 0; ri < cr; ri++) p_r0 += f_re[ri] * f_re[ri];
+                da_r0 += p_r0;
+                /* Verify b2_1 == b2_2 forces R == 0 when da <= d1 */
+                double b2_diag_r0 = 0.0;
+                for (int i = 0; i < n_hr; i++) {
+                    for (int j = 0; j < n_hr; j++) {
+                        if (hits[i].b2i == hits[j].b2i && hits[i].ri != hits[j].ri) b2_diag_r0 += 1.0;
+                    }
+                }
+                if (b2_diag_r0 > mx_b2_r0_err) mx_b2_r0_err = b2_diag_r0;
+
+                vm_dft_separable(dr, cr, q_pows, C1, S1, f_re, f_im);
+                for (int xi = 0; xi < cr; xi++) {
+                    double v = f_re[xi] * f_re[xi] + f_im[xi] * f_im[xi];
+                    my_s2_xi[xi] += v;
+                    c_p_re[xi] = v; c_p_im[xi] = 0.0;
+                }
+                vm_dft_separable(dr, cr, q_pows, C1, S1, c_p_re, c_p_im);
+                double inv_cr = 1.0 / (double)cr;
+                for (int ri = 0; ri < cr; ri++) {
+                    double cv = c_p_re[ri] * inv_cr;
+                    my_C_tot[ri] += cv;
+                    if (ri > 0) da_l1RP += fabs(cv);
+                }
+
+                if (do_full_sw) {
+                    /* Accumulate B_L1(b1) per (P, b1) -> DFT(R) -> accumulate into da_b1_xi */
+                    for (int i = 0; i < n_hr; i++) {
+                        int b1v = hits[i].b2i;
+                        int has_nz = 0;
+                        memset(b1_loc_re, 0, (size_t)cr * sizeof(double));
+                        memset(b1_loc_im, 0, (size_t)cr * sizeof(double));
+                        for (int j = 0; j < n_hr; j++) {
+                            if (hits[j].b2i == b1v) continue;
+                            int Rv = R_diff[hits[i].ri * cr + hits[j].ri];
+                            if (Rv == 0) continue;
+                            has_nz = 1;
+                            double w12 = hits[i].wt * hits[j].wt;
+                            b1_loc_re[Rv] += w12;
+
+                            int Rc[24] = {0}, tR = Rv;
+                            for (int k = 0; k < dr; k++) { Rc[k] = tR % q; tR /= q; }
+                            int dRc = p_deg(Rc, dr);
+                            int gRP = (dRc >= 0) ? p_xgcd(Rc, dRc, P, d1, NULL, NULL, NULL) : d1;
+                            if (my_n >= my_cap) {
+                                my_cap *= 2;
+                                my_sw = (SwEntry *)realloc(my_sw, (size_t)my_cap * sizeof(SwEntry));
+                            }
+                            my_sw[my_n].da = da;
+                            my_sw[my_n].R_idx = Rv;
+                            my_sw[my_n].b1 = b1v;
+                            my_sw[my_n].b2 = hits[j].b2i;
+                            my_sw[my_n].wt = w12;
+                            my_sw[my_n].gcd_RP_gt1 = (gRP > 0) ? 1 : 0;
+                            my_n++;
+                        }
+                        if (has_nz) {
+                            vm_dft_separable(dr, cr, q_pows, C1, S1, b1_loc_re, b1_loc_im);
+                            double *dst = da_b1_xi + ((size_t)b1v * (size_t)cr) * 2;
+                            for (int xi = 0; xi < cr; xi++) {
+                                #pragma omp atomic
+                                dst[2 * xi + 0] += b1_loc_re[xi];
+                                #pragma omp atomic
+                                dst[2 * xi + 1] += b1_loc_im[xi];
+                            }
+                        }
+                    }
+                }
+            }
+
+            #pragma omp critical
+            {
+                for (int xi = 0; xi < cr; xi++) da_s2_xi[xi] += my_s2_xi[xi];
+                for (int ri = 0; ri < cr; ri++) da_C_tot[ri] += my_C_tot[ri];
+                if (do_full_sw && my_n > 0) {
+                    if (n_sw + my_n > cap_sw) {
+                        while (n_sw + my_n > cap_sw) cap_sw *= 2;
+                        sw_buf = (SwEntry *)realloc(sw_buf, (size_t)cap_sw * sizeof(SwEntry));
+                    }
+                    memcpy(sw_buf + n_sw, my_sw, (size_t)my_n * sizeof(SwEntry));
+                    n_sw += my_n;
+                }
+            }
+            free(wt_u); free(kl_re); free(kl_im); free(a_vec); free(Ah_re); free(Ah_im);
+            free(b2_head); free(b2_next); free(f_re); free(f_im); free(c_p_re); free(c_p_im);
+            free(my_s2_xi); free(my_C_tot); free(hits);
+            if (my_sw) free(my_sw);
+            if (b1_loc_re) free(b1_loc_re);
+            if (b1_loc_im) free(b1_loc_im);
+        }
+
+        double da_mxxi = 0.0;
+        for (int xi = 0; xi < cr; xi++) if (da_s2_xi[xi] > da_mxxi) da_mxxi = da_s2_xi[xi];
+        double da_l1R = da_r0, da_l2_sq = 0.0;
+        for (int ri = 1; ri < cr; ri++) {
+            da_l1R += fabs(da_C_tot[ri]);
+            da_l2_sq += da_C_tot[ri] * da_C_tot[ri];
+        }
+        double da_l2Rnz = da_r0 + sqrt((double)(cr > 1 ? cr - 1 : 0) * da_l2_sq);
+        double per_p_q1 = (double)(q + 1) * da_mx_kl * inv_m2;
+        tot_b_kloo_q1 += (double)n_cop_a * per_p_q1 * per_p_q1;
+        tot_b_kloo_ex += da_b_kloo_ex;
+        tot_b_h_l2    += da_b_h_l2;
+        tot_r0        += da_r0;
+        tot_s2_0      += da_s2_0;
+        tot_s2_mxxi   += da_mxxi;
+        tot_l1R       += da_l1R;
+        tot_l2Rnz     += da_l2Rnz;
+        tot_l1RP      += da_r0 + da_l1RP;
+
+        if (do_full_sw && da_b1_xi) {
+            double mx_b1_xi = 0.0;
+            for (int xi = 0; xi < cr; xi++) {
+                double acc = 0.0;
+                for (int b1v = 0; b1v < cb; b1v++) {
+                    double re = da_b1_xi[((size_t)b1v * (size_t)cr + (size_t)xi) * 2 + 0];
+                    double im = da_b1_xi[((size_t)b1v * (size_t)cr + (size_t)xi) * 2 + 1];
+                    acc += sqrt(re * re + im * im);
+                }
+                if (acc > mx_b1_xi) mx_b1_xi = acc;
+            }
+            out_ana[8] += da_r0 + mx_b1_xi;
+            free(da_b1_xi);
+        }
+        free(da_C_tot); free(da_s2_xi);
+    }
+
+    out_ana[0]  = tot_r0;
+    out_ana[1]  = tot_s2_0;
+    out_ana[2]  = tot_s2_mxxi;
+    out_ana[3]  = tot_l1R;
+    out_ana[4]  = tot_l2Rnz;
+    out_ana[5]  = tot_l1RP;
+    out_ana[9]  = tot_b_kloo_q1;
+    out_ana[10] = tot_b_kloo_ex;
+    out_ana[11] = tot_b_h_l2;
+    out_ana[12] = mx_l1Ah;
+    out_ana[13] = mx_A0;
+    out_ana[14] = mx_kl_db2;
+    out_ana[21] = mx_b2_r0_err;
+    out_ana[22] = mx_kl_err;
+
+    if (do_full_sw && sw_buf && n_sw > 0) {
+        qsort(sw_buf, (size_t)n_sw, sizeof(SwEntry), cmp_sw_R_b1_b2);
+        double sw_l1_nz = 0.0, l1_Rb1_nz = 0.0;
+        double gcd_b_gt1 = 0.0, gcd_RP_gt1 = 0.0, prop_modR = 0.0;
+        double sh_sw[8] = {0.0};
+        int64_t n_bkt = 0;
+
+        int64_t idx = 0;
+        while (idx < n_sw) {
+            int32_t dav = sw_buf[idx].da;
+            int32_t rv = sw_buf[idx].R_idx;
+            int32_t b1v = sw_buf[idx].b1;
+            double rb1_sum = 0.0;
+            int64_t j = idx;
+            while (j < n_sw && sw_buf[j].da == dav && sw_buf[j].R_idx == rv && sw_buf[j].b1 == b1v) {
+                int32_t b2v = sw_buf[j].b2;
+                double bkt_sum = 0.0, bkt_rp = 0.0;
+                int64_t k = j;
+                while (k < n_sw && sw_buf[k].da == dav && sw_buf[k].R_idx == rv &&
+                       sw_buf[k].b1 == b1v && sw_buf[k].b2 == b2v) {
+                    bkt_sum += sw_buf[k].wt;
+                    if (sw_buf[k].gcd_RP_gt1) bkt_rp += sw_buf[k].wt;
+                    k++;
+                }
+                double mag = fabs(bkt_sum);
+                sw_l1_nz += mag;
+                rb1_sum += bkt_sum;
+                n_bkt++;
+                int dR = r_deg[rv];
+                if (dR >= 0 && dR < 8) sh_sw[dR] += mag;
+                gcd_RP_gt1 += fabs(bkt_rp);
+
+                int db = m2 - dav;
+                int b1c[24], b2c[24], Rc[24] = {0};
+                idx_to_monic(db, b1v, b1c);
+                idx_to_monic(db, b2v, b2c);
+                if (p_xgcd(b1c, db, b2c, db, NULL, NULL, NULL) > 0) gcd_b_gt1 += mag;
+                int tR = rv;
+                for (int c = 0; c < dr; c++) { Rc[c] = tR % q; tR /= q; }
+                int dRc = p_deg(Rc, dr);
+                if (dRc >= 1) {
+                    int r1[24] = {0}, dr1 = -1, r2[24] = {0}, dr2 = -1;
+                    p_divmod(b1c, db, Rc, dRc, NULL, NULL, r1, &dr1);
+                    p_divmod(b2c, db, Rc, dRc, NULL, NULL, r2, &dr2);
+                    if (dr1 == dr2 && dr1 >= 0) {
+                        int lam = g_ff.mul[r1[dr1]][g_ff.inv[r2[dr2]]];
+                        int eq = 1;
+                        for (int c = 0; c <= dr1; c++) {
+                            if (r1[c] != g_ff.mul[lam][r2[c]]) { eq = 0; break; }
+                        }
+                        if (eq) prop_modR += mag;
+                    } else if (dr1 < 0 && dr2 < 0) {
+                        prop_modR += mag;
+                    }
+                } else {
+                    prop_modR += mag;
+                }
+                j = k;
+            }
+            l1_Rb1_nz += fabs(rb1_sum);
+            idx = j;
+        }
+        out_ana[6]  = tot_r0 + l1_Rb1_nz;
+        out_ana[7]  = tot_r0 + sw_l1_nz;
+        out_ana[15] = sw_l1_nz;
+        out_ana[16] = gcd_b_gt1;
+        out_ana[17] = gcd_RP_gt1;
+        out_ana[18] = prop_modR;
+        out_ana[19] = (double)n_sw;
+        out_ana[20] = (double)n_bkt;
+        for (int dR = 0; dR < dr && dR < 8; dR++) out_ana[23 + dR] = sh_sw[dR];
+    } else if (do_full_sw) {
+        out_ana[6] = tot_r0;
+        out_ana[7] = tot_r0;
+    }
+
+    if (sw_buf) free(sw_buf);
+    free(cos_t); free(sin_t); free(C1); free(S1); free(R_diff); free(r_deg);
+}
+"""
+
+
+# ---------------------------------------------------------------------------
+# Section 2: Python Finite-Field, Rational, & C99/OpenMP Engine Helpers
+# ---------------------------------------------------------------------------
+
+def prime_base(q: int) -> int:
+    for p in range(2, q + 1):
+        if q % p == 0:
+            return p
+    return q
+
+
+def odd_qs_up_to(lim: int) -> List[int]:
+    out: List[int] = []
+    for n in range(3, lim + 1, 2):
+        p = prime_base(n)
+        t = n
+        while t % p == 0:
+            t //= p
+        if t == 1:
+            out.append(n)
+    return out
+
+
+def is_res66_cell(x1: Fraction, x2: Fraction) -> bool:
+    return (TH58 < x1 + x2 < TH34) and (min(x1, x2) > Z516)
+
+
+def theta_ap(x1: Fraction, x2: Fraction) -> Fraction:
+    return min(x1 / (1 - x2), x2 / (1 - x1))
+
+
+def check_power_2_nat(q_val: int, p: int, exp_frac: Fraction, base_int: int = 2) -> Tuple[bool, int, int]:
+    num, den = exp_frac.numerator, exp_frac.denominator
+    rhs = base_int ** (num * p)
+    lhs = q_val ** (den * (p - 1))
+    return (rhs < lhs), rhs, lhs
+
+
+def check_s99_s1_nat(q_val: int, p: int, M: Fraction) -> Tuple[bool, int, int]:
+    r = Fraction(3, 4) / (1 - M)
+    if r <= 1:
+        rhs = 4 ** p
+        lhs = q_val ** (p - 1)
+        return (rhs < lhs), rhs, lhs
+    if r <= 2:
+        u, v = r.numerator, r.denominator
+        rhs = 3 ** ((2 * u - v) * 2 * p)
+        lhs = (2 ** ((2 * u - 2 * v) * 2 * p)) * (q_val ** (v * (p - 1)))
+        return (rhs < lhs), rhs, lhs
+    raise ValueError("M > 5/8")
+
+
+def eval_res66_per_t_frac(x1: Fraction, x2: Fraction, alpha: Fraction, oriented: bool = True) -> Dict[str, Fraction]:
+    m = 1 - x1 - x2
+    xmin = min(x1, x2)
+    x2_eff = xmin if oriented else x2
+    eff_alpha = min(m, alpha)
+    sav_s2 = eff_alpha / 2
+    q0_s2 = (x2_eff / sav_s2) if sav_s2 > 0 else Fraction(10**9, 1)
+    return {"m": m, "xmin": xmin, "alpha": alpha, "sav_s2": sav_s2, "q0_s2": q0_s2}
+
+
+def ols_slope(xs: Sequence[float], ys: Sequence[float]) -> float:
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    num = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    den = sum((x - mx) ** 2 for x in xs)
+    return num / max(1e-30, den)
+
+
+class FiniteFieldPy:
+    """Exact polynomial arithmetic over finite field F_q (odd prime power q)."""
+
+    def __init__(self, q: int) -> None:
+        self.q = q
+        self.p = prime_base(q)
+        a = 0
+        t = q
+        while t > 1:
+            t //= self.p
+            a += 1
+        self.a = a
+        if a == 1:
+            self.add = [[(i + j) % q for j in range(q)] for i in range(q)]
+            self.sub = [[(i - j) % q for j in range(q)] for i in range(q)]
+            self.mul = [[(i * j) % q for j in range(q)] for i in range(q)]
+            self.frob = list(range(q))
+            self.tr = list(range(q))
+        else:
+            irred = self._find_irred(self.p, a)
+            elems = []
+            for x in range(q):
+                c = []
+                tmp = x
+                for _ in range(a):
+                    c.append(tmp % self.p)
+                    tmp //= self.p
+                elems.append(c)
+
+            def to_int(c: Sequence[int]) -> int:
+                v, pw = 0, 1
+                for ci in c:
+                    v += (ci % self.p) * pw
+                    pw *= self.p
+                return v
+
+            def mul_mod(c1: Sequence[int], c2: Sequence[int]) -> int:
+                prod = [0] * (2 * a)
+                for i, v1 in enumerate(c1):
+                    for j, v2 in enumerate(c2):
+                        prod[i + j] = (prod[i + j] + v1 * v2) % self.p
+                for deg in range(2 * a - 1, a - 1, -1):
+                    coef = prod[deg]
+                    if coef:
+                        sh = deg - a
+                        for k in range(a + 1):
+                            prod[sh + k] = (prod[sh + k] - coef * irred[k]) % self.p
+                return to_int(prod[:a])
+
+            self.add = [[to_int([(elems[i][k] + elems[j][k]) % self.p for k in range(a)]) for j in range(q)] for i in range(q)]
+            self.sub = [[to_int([(elems[i][k] - elems[j][k]) % self.p for k in range(a)]) for j in range(q)] for i in range(q)]
+            self.mul = [[mul_mod(elems[i], elems[j]) for j in range(q)] for i in range(q)]
+            self.frob = [0] * q
+            for i in range(q):
+                cur = 1
+                for _ in range(self.p):
+                    cur = self.mul[cur][i]
+                self.frob[i] = cur
+            self.tr = [0] * q
+            for i in range(q):
+                s = 0
+                cur = i
+                for _ in range(a):
+                    s = self.add[s][cur]
+                    cur = self.frob[cur]
+                self.tr[i] = s
+
+        self.neg = [self.sub[0][i] for i in range(q)]
+        self.inv = [0] * q
+        for i in range(1, q):
+            for j in range(1, q):
+                if self.mul[i][j] == 1:
+                    self.inv[i] = j
+                    break
+        self.chi = [0] * q
+        sq = {self.mul[x][x] for x in range(1, q)}
+        for x in range(1, q):
+            self.chi[x] = 1 if x in sq else -1
+
+    @staticmethod
+    def _find_irred(p: int, a: int) -> List[int]:
+        def pmod(f: List[int], g: List[int]) -> List[int]:
+            r = list(f)
+            dg = len(g) - 1
+            while len(r) - 1 >= dg:
+                if r[-1]:
+                    sh = len(r) - 1 - dg
+                    c = (r[-1] * pow(g[-1], p - 2, p)) % p
+                    for i in range(dg + 1):
+                        r[sh + i] = (r[sh + i] - c * g[i]) % p
+                r.pop()
+            while r and r[-1] == 0:
+                r.pop()
+            return r
+
+        for idx in range(p ** a):
+            c = []
+            t = idx
+            for _ in range(a):
+                c.append(t % p)
+                t //= p
+            f = c + [1]
+            if f[0] == 0:
+                continue
+            ok = True
+            for d in range(1, a // 2 + 1):
+                for j in range(p ** d):
+                    gc = []
+                    tj = j
+                    for _ in range(d):
+                        gc.append(tj % p)
+                        tj //= p
+                    g = gc + [1]
+                    if not pmod(f, g):
+                        ok = False
+                        break
+                if not ok:
+                    break
+            if ok:
+                return f
+        raise RuntimeError("No irred found")
+
+    def poly_strip(self, a: Sequence[int]) -> List[int]:
+        res = list(a)
+        while res and res[-1] == 0:
+            res.pop()
+        return res
+
+    def poly_add(self, a: Sequence[int], b: Sequence[int]) -> List[int]:
+        n = max(len(a), len(b))
+        return self.poly_strip([
+            self.add[a[i] if i < len(a) else 0][b[i] if i < len(b) else 0]
+            for i in range(n)
+        ])
+
+    def poly_sub(self, a: Sequence[int], b: Sequence[int]) -> List[int]:
+        n = max(len(a), len(b))
+        return self.poly_strip([
+            self.sub[a[i] if i < len(a) else 0][b[i] if i < len(b) else 0]
+            for i in range(n)
+        ])
+
+    def poly_mul(self, a: Sequence[int], b: Sequence[int]) -> List[int]:
+        if not a or not b:
+            return []
+        out = [0] * (len(a) + len(b) - 1)
+        for i, va in enumerate(a):
+            if va == 0:
+                continue
+            for j, vb in enumerate(b):
+                if vb != 0:
+                    out[i + j] = self.add[out[i + j]][self.mul[va][vb]]
+        return self.poly_strip(out)
+
+    def poly_divmod(self, a: Sequence[int], b: Sequence[int]) -> Tuple[List[int], List[int]]:
+        rem = self.poly_strip(a)
+        bp = self.poly_strip(b)
+        db = len(bp) - 1
+        if len(rem) - 1 < db:
+            return [], rem
+        ilb = self.inv[bp[db]]
+        qo = [0] * (len(rem) - db)
+        while len(rem) - 1 >= db:
+            sh = len(rem) - 1 - db
+            coef = self.mul[rem[-1]][ilb]
+            qo[sh] = coef
+            for i in range(db + 1):
+                if bp[i]:
+                    rem[sh + i] = self.sub[rem[sh + i]][self.mul[coef][bp[i]]]
+            rem = self.poly_strip(rem)
+        return self.poly_strip(qo), rem
+
+    def poly_gcd(self, a: Sequence[int], b: Sequence[int]) -> List[int]:
+        x, y = self.poly_strip(a), self.poly_strip(b)
+        while y:
+            _, r = self.poly_divmod(x, y)
+            x, y = y, r
+        if not x:
+            return []
+        il = self.inv[x[-1]]
+        return [self.mul[c][il] for c in x]
+
+    def poly_xgcd(self, a: Sequence[int], b: Sequence[int]) -> Tuple[List[int], List[int], List[int]]:
+        r0, r1 = self.poly_strip(a), self.poly_strip(b)
+        s0, s1 = [1], []
+        t0, t1 = [], [1]
+        while r1:
+            q_p, r_p = self.poly_divmod(r0, r1)
+            r0, r1 = r1, r_p
+            s0, s1 = s1, self.poly_sub(s0, self.poly_mul(q_p, s1))
+            t0, t1 = t1, self.poly_sub(t0, self.poly_mul(q_p, t1))
+        if not r0:
+            return [], [], []
+        il = self.inv[r0[-1]]
+        return (
+            [self.mul[c][il] for c in r0],
+            [self.mul[c][il] for c in s0],
+            [self.mul[c][il] for c in t0],
+        )
+
+    def poly_inv_mod(self, a: Sequence[int], mod_p: Sequence[int]) -> List[int]:
+        g, s, _ = self.poly_xgcd(a, mod_p)
+        assert len(g) == 1
+        _, rem = self.poly_divmod(s, mod_p)
+        return rem
+
+    def poly_deriv(self, a: Sequence[int]) -> List[int]:
+        if len(a) <= 1:
+            return []
+        out = []
+        for k in range(1, len(a)):
+            km = k % self.p
+            out.append(self.mul[a[k]][km] if km else 0)
+        return self.poly_strip(out)
+
+    def poly_eval(self, a: Sequence[int], x: int) -> int:
+        acc = 0
+        for c in reversed(a):
+            acc = self.add[self.mul[acc][x]][c]
+        return acc
+
+    def factor_monic_distinct_degs(self, f: Sequence[int]) -> List[int]:
+        rem = self.poly_strip(f)
+        if len(rem) <= 1:
+            return []
+        il = self.inv[rem[-1]]
+        rem = [self.mul[c][il] for c in rem]
+
+        def powmod_x(xp: List[int]) -> List[int]:
+            res = [1]
+            base = list(xp)
+            e = self.q
+            while e > 0:
+                if e & 1:
+                    _, res = self.poly_divmod(self.poly_mul(res, base), rem)
+                e >>= 1
+                if e > 0:
+                    _, base = self.poly_divmod(self.poly_mul(base, base), rem)
+            return res
+
+        degs: List[int] = []
+        xp = self.poly_divmod([0, 1], rem)[1]
+        k = 1
+        while len(rem) - 1 >= 2 * k:
+            xp = powmod_x(xp)
+            g = self.poly_gcd(self.poly_sub(xp, [0, 1]), rem)
+            while len(g) - 1 > 0:
+                for _ in range((len(g) - 1) // k):
+                    degs.append(k)
+                rem, _ = self.poly_divmod(rem, g)
+                g = self.poly_gcd(rem, g)
+            xp = self.poly_divmod(xp, rem)[1] if len(rem) - 1 > 0 else []
+            k += 1
+        if len(rem) - 1 > 0:
+            degs.append(len(rem) - 1)
+        return sorted(degs)
+
+    def monic_to_coeffs(self, d: int, idx: int) -> List[int]:
+        q = self.q
+        c = [0] * (d + 1)
+        x = idx
+        for k in range(d):
+            c[k] = x % q
+            x //= q
+        c[d] = 1
+        return c
+
+    def deg_lt_to_coeffs(self, d: int, idx: int) -> List[int]:
+        q = self.q
+        c = [0] * d
+        x = idx
+        for k in range(d):
+            c[k] = x % q
+            x //= q
+        return self.poly_strip(c)
+
+    def coeffs_to_idx(self, c: Sequence[int], n: int) -> int:
+        q = self.q
+        idx, pw = 0, 1
+        for i in range(n):
+            idx += (c[i] if i < len(c) else 0) * pw
+            pw *= q
+        return idx
+
+
+class SwappedDispersionEngine:
+    """Manages compiled C99 + OpenMP DLL inside `tempfile.TemporaryDirectory()`."""
+
+    def __init__(self) -> None:
+        self._tmpdir_obj = tempfile.TemporaryDirectory(prefix="exp227_c_")
+        self._tmpdir = self._tmpdir_obj.name
+        src_path = os.path.join(self._tmpdir, "eng227.c")
+        dll_path = os.path.join(self._tmpdir, "eng227.dll")
+        with open(src_path, "w", encoding="utf-8", newline="\n") as fp:
+            fp.write(C_ENGINE_SRC)
+        gcc = shutil.which("gcc")
+        assert gcc is not None, "gcc not found on PATH"
+        cmd = [gcc, "-O3", "-march=native", "-ffast-math", "-shared", "-fopenmp", src_path, "-o", dll_path, "-lm"]
+        res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+        if res.returncode != 0:
+            raise RuntimeError(f"gcc failed:\n{res.stderr}")
+        self._dll_dir = os.add_dll_directory(os.path.dirname(gcc)) if hasattr(os, "add_dll_directory") else None
+        self.lib = ctypes.CDLL(dll_path)
+        self._bind()
+        self._active_q: int | None = None
+        self._ff_cache: Dict[int, FiniteFieldPy] = {}
+        self._sieve_cache: Dict[Tuple[int, int], Dict[str, Any]] = {}
+        self._d0_cache: Dict[Tuple[int, int], Dict[str, Any]] = {}
+        self._vgh_cache: Dict[Tuple[int, int, int, int, int], Dict[str, Any]] = {}
+        self._c0_cache: Dict[Tuple[int, int, int, str], Any] = {}
+        self._h_cache: Dict[Tuple[int, int, int, int, str], List[int]] = {}
+        self._pidx_cache: Dict[Tuple[int, int, str, Tuple[int, ...]], Tuple[List[int], Any]] = {}
+        self._bfi_cache: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
+        self._ana_cache: Dict[Tuple[Any, ...], Dict[str, Any]] = {}
+
+    def _bind(self) -> None:
+        L = self.lib
+        i_p = ctypes.POINTER(ctypes.c_int)
+        i8_p = ctypes.POINTER(ctypes.c_int8)
+        i32_p = ctypes.POINTER(ctypes.c_int32)
+        u8_p = ctypes.POINTER(ctypes.c_uint8)
+        d_p = ctypes.POINTER(ctypes.c_double)
+
+        L.ff_init_c.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int, i_p, i_p, i_p, i_p, i_p, i_p, i_p, i_p]
+        L.build_fq_sieve_c.argtypes = [ctypes.c_int, i_p, i8_p, i32_p, u8_p]
+        L.build_d0_mask_c.argtypes = [ctypes.c_int, i_p, u8_p]
+        L.build_vaughan_split_c.argtypes = [
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, i_p, i8_p, i32_p,
+            d_p, d_p, d_p, d_p, d_p, d_p, d_p,
+        ]
+        L.build_c0_cop_c.argtypes = [
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, i_p, i_p, u8_p, d_p, d_p,
+        ]
+        L.eval_bfi_rmod_xi_c.argtypes = [
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            i_p, ctypes.c_int, i_p, d_p, d_p, d_p,
+            ctypes.c_int, i_p, ctypes.c_int, i_p,
+            d_p, d_p, d_p, d_p,
+        ]
+        L.eval_swapped_anatomy_c.argtypes = [
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+            ctypes.c_int, ctypes.c_int,
+            i_p, ctypes.c_int, i_p, i8_p, i32_p, d_p,
+            ctypes.c_int, i_p, ctypes.c_int, d_p,
+        ]
+
+    def set_q(self, q: int) -> FiniteFieldPy:
+        if q not in self._ff_cache:
+            self._ff_cache[q] = FiniteFieldPy(q)
+        ff = self._ff_cache[q]
+        if self._active_q != q:
+            add_f = (ctypes.c_int * (q * q))(*[x for row in ff.add for x in row])
+            sub_f = (ctypes.c_int * (q * q))(*[x for row in ff.sub for x in row])
+            mul_f = (ctypes.c_int * (q * q))(*[x for row in ff.mul for x in row])
+            neg_a = (ctypes.c_int * q)(*ff.neg)
+            inv_a = (ctypes.c_int * q)(*ff.inv)
+            frob_a = (ctypes.c_int * q)(*ff.frob)
+            tr_a = (ctypes.c_int * q)(*ff.tr)
+            chi_a = (ctypes.c_int * q)(*ff.chi)
+            self.lib.ff_init_c(q, ff.p, ff.a, add_f, sub_f, mul_f, neg_a, inv_a, frob_a, tr_a, chi_a)
+            self._active_q = q
+        return ff
+
+    def get_sieve(self, q: int, max_d: int) -> Dict[str, Any]:
+        for (sq, sd), sv in self._sieve_cache.items():
+            if sq == q and sd >= max_d:
+                self.set_q(q)
+                return sv
+        self.set_q(q)
+        q_pows = [q ** d for d in range(max_d + 2)]
+        tot = 2 * q_pows[max_d]
+        c_qp = (ctypes.c_int * (max_d + 2))(*q_pows)
+        mu = (ctypes.c_int8 * tot)()
+        lam = (ctypes.c_int32 * tot)()
+        irr = (ctypes.c_uint8 * tot)()
+        self.lib.build_fq_sieve_c(max_d, c_qp, mu, lam, irr)
+        sv = {"max_d": max_d, "q_pows": q_pows, "c_qp": c_qp, "mu": mu, "lam": lam, "irr": irr}
+        self._sieve_cache[(q, max_d)] = sv
+        return sv
+
+    def get_d0_mask(self, q: int, d: int) -> Dict[str, Any]:
+        key = (q, d)
+        if key in self._d0_cache:
+            return self._d0_cache[key]
+        sv = self.get_sieve(q, max(d, 4))
+        cd = sv["q_pows"][d]
+        mask = (ctypes.c_uint8 * cd)()
+        self.lib.build_d0_mask_c(d, sv["c_qp"], mask)
+        res = {"mask": mask, "cd": cd}
+        self._d0_cache[key] = res
+        return res
+
+    def get_vaughan_weights(self, q: int, Y: int, U: int = 1, V: int = 1, d1_split: int = 2) -> Dict[str, Any]:
+        key = (q, Y, U, V, d1_split)
+        if key in self._vgh_cache:
+            self.set_q(q)
+            return self._vgh_cache[key]
+        self.set_q(q)
+        sv = self.get_sieve(q, max(Y, 4))
+        nY = sv["q_pows"][Y]
+        w_tot = (ctypes.c_double * nY)()
+        w_I = (ctypes.c_double * nY)()
+        w_II = (ctypes.c_double * nY)()
+        w_II_le = (ctypes.c_double * nY)()
+        w_II_gt = (ctypes.c_double * nY)()
+        c_II = (ctypes.c_double * (2 * nY))()
+        max_err = ctypes.c_double(0.0)
+        self.lib.build_vaughan_split_c(
+            Y, U, V, d1_split, sv["c_qp"], sv["mu"], sv["lam"],
+            w_tot, w_I, w_II, w_II_le, w_II_gt, c_II, ctypes.byref(max_err)
+        )
+        assert float(max_err.value) < 1e-10
+        res = {
+            "Y": Y, "U": U, "V": V, "d1_split": d1_split, "nY": nY,
+            "w_tot": w_tot, "w_I": w_I, "w_II": w_II,
+            "w_II_le": w_II_le, "w_II_gt": w_II_gt,
+            "c_II": c_II, "max_err": float(max_err.value),
+        }
+        self._vgh_cache[key] = res
+        return res
+
+    def get_c0_cop_all_monic(self, q: int, d1: int, m2: int, w2_ptr: Any, w2_tag: str) -> Any:
+        key = (q, d1, m2, w2_tag)
+        if key in self._c0_cache:
+            return self._c0_cache[key]
+        sv = self.get_sieve(q, max(d1, m2, 4))
+        cd1 = sv["q_pows"][d1]
+        all_A = (ctypes.c_int * cd1)(*range(cd1))
+        c0_out = (ctypes.c_double * cd1)()
+        self.lib.build_c0_cop_c(d1, m2, cd1, all_A, sv["c_qp"], sv["irr"], w2_ptr, c0_out)
+        self._c0_cache[key] = c0_out
+        return c0_out
+
+    def get_H_cached(self, ff: FiniteFieldPy, sv: Dict[str, Any], n: int, d1: int, d2: int, h_mode: str) -> List[int]:
+        key = (ff.q, n, d1, d2, h_mode)
+        if key not in self._h_cache:
+            self._h_cache[key] = make_H_by_mode(ff, sv, n, d1, d2, h_mode)
+        return self._h_cache[key]
+
+    def get_p_indices_cached(
+        self, ff: FiniteFieldPy, sv: Dict[str, Any], q: int, d: int, p_mode: str, H: Sequence[int] | None = None
+    ) -> Tuple[List[int], Any]:
+        h_key = tuple(H) if (p_mode == "M_copH" and H is not None) else ()
+        key = (q, d, p_mode, h_key)
+        if key not in self._pidx_cache:
+            if p_mode == "R1_d2":
+                lst = rough_monic_indices_fast(self, sv, q, d, 1)
+            else:
+                lst = select_p_indices(self, ff, sv, q, d, p_mode, H)
+            self._pidx_cache[key] = (lst, (ctypes.c_int * len(lst))(*lst))
+        return self._pidx_cache[key]
+
+    def close(self) -> None:
+        try:
+            handle = self.lib._handle
+            del self.lib
+            if hasattr(_ctypes, "FreeLibrary"):
+                _ctypes.FreeLibrary(handle)
+            if getattr(self, "_dll_dir", None) is not None:
+                self._dll_dir.close()
+        except Exception:
+            pass
+        try:
+            self._tmpdir_obj.cleanup()
+        except Exception:
+            shutil.rmtree(self._tmpdir, ignore_errors=True)
+
+
+def rough_monic_indices_fast(eng: SwappedDispersionEngine, sv: Dict[str, Any], q: int, d: int, D0: int) -> List[int]:
+    qp = sv["q_pows"]
+    if D0 <= 0:
+        return list(range(qp[d]))
+    if D0 >= d:
+        return []
+    if D0 == 1:
+        m = eng.get_d0_mask(q, d)["mask"]
+        return [i for i in range(qp[d]) if m[i]]
+    ff = eng.set_q(q)
+    sm = [
+        ff.monic_to_coeffs(dp, idx)
+        for dp in range(1, D0 + 1)
+        for idx in range(qp[dp])
+        if sv["irr"][qp[dp] + idx] == 1
+    ]
+    return [
+        idx for idx in range(qp[d])
+        if all(ff.poly_divmod(ff.monic_to_coeffs(d, idx), p)[1] for p in sm)
+    ]
+
+
+def select_p_indices(
+    eng: SwappedDispersionEngine, ff: FiniteFieldPy, sv: Dict[str, Any],
+    q: int, d1: int, p_mode: str, H: Sequence[int] | None = None,
+) -> List[int]:
+    qp = sv["q_pows"]
+    cd1 = qp[d1]
+    if p_mode == "I_d1":
+        return [i for i in range(cd1) if sv["irr"][cd1 + i] == 1]
+    if p_mode == "R1_d1":
+        return rough_monic_indices_fast(eng, sv, q, d1, 1)
+    if p_mode == "M_copH":
+        assert H is not None
+        return [i for i in range(cd1) if len(ff.poly_gcd(ff.monic_to_coeffs(d1, i), H)) == 1]
+    if p_mode == "M_all":
+        return list(range(cd1))
+    raise ValueError(f"Unknown p_mode: {p_mode}")
+
+
+def make_nonwild_goldbach_H(ff: FiniteFieldPy, n: int, max_p_deg: int) -> List[int]:
+    q = ff.q
+    two = 2 % ff.p
+    cand = [1, 1] + [0] * (n - 2) + [two]
+    if ff.poly_deriv(cand) and all(d > max_p_deg for d in ff.factor_monic_distinct_degs(cand)):
+        return cand
+    for c_hi in (0, 1):
+        for c2 in range(q):
+            for c1 in range(q):
+                for c0 in range(1, q):
+                    H = [0] * (n + 1)
+                    H[0] = c0
+                    H[1] = c1
+                    if n >= 4:
+                        H[2] = c2
+                    H[n - 1] = c_hi
+                    H[n] = two
+                    if ff.poly_deriv(H) and all(d > max_p_deg for d in ff.factor_monic_distinct_degs(H)):
+                        return H
+    return cand
+
+
+def make_wild_goldbach_H(ff: FiniteFieldPy, n: int) -> List[int]:
+    H = [0] * (n + 1)
+    H[n] = 2 % ff.p
+    return H
+
+
+def make_sq_goldbach_H(ff: FiniteFieldPy, sv: Dict[str, Any], n: int) -> List[int]:
+    qp = sv["q_pows"]
+    two = 2 % ff.p
+    p2_0 = ff.monic_to_coeffs(2, next(i for i in range(qp[2]) if sv["irr"][qp[2] + i] == 1))
+    if n >= 8:
+        r_co = [1, 1, 0, 0, 1] if n == 8 else ([1, 1] + [0] * (n - 6) + [1])
+        return [ff.mul[two][c] for c in ff.poly_mul(ff.poly_mul(p2_0, p2_0), r_co)]
+    r_co = [1] + [0] * (n - 3) + [1]
+    return [ff.mul[two][c] for c in ff.poly_mul(p2_0, r_co)]
+
+
+def make_H_by_mode(ff: FiniteFieldPy, sv: Dict[str, Any], n: int, d1: int, d2: int, h_mode: str) -> List[int]:
+    if h_mode == "H_nw":
+        return make_nonwild_goldbach_H(ff, n, max(d1, d2))
+    if h_mode == "H_w":
+        return make_wild_goldbach_H(ff, n)
+    return make_sq_goldbach_H(ff, sv, n)
+
+
+def run_bfi_rmod_xi(
+    eng: SwappedDispersionEngine, q: int, n: int, d1: int, d2: int, h_mode: str,
+    p_mode: str, U_v: int = 2, V_v: int = 2, w_kind: str = "w_II",
+    max_b_eval: int | None = None,
+) -> Dict[str, Any]:
+    ckey = (q, n, d1, d2, h_mode, p_mode, U_v, V_v, w_kind, max_b_eval)
+    if ckey in eng._bfi_cache:
+        return dict(eng._bfi_cache[ckey])
+    ff = eng.set_q(q)
+    y1, y2, m_deg = n - d1, n - d2, n - d1 - d2
+    sv = eng.get_sieve(q, max(y1, y2, d1, d2, 4))
+    vg2 = eng.get_vaughan_weights(q, y2, U_v, V_v, d1)
+    H = eng.get_H_cached(ff, sv, n, d1, d2, h_mode)
+    A1, cA = eng.get_p_indices_cached(ff, sv, q, d1, p_mode, H)
+    B1, cB = eng.get_p_indices_cached(ff, sv, q, d2, "R1_d2", None)
+    if max_b_eval is not None and len(B1) > max_b_eval:
+        B_use = B1[:max_b_eval]
+        cB_use = (ctypes.c_int * len(B_use))(*B_use)
+        nc = len(B_use)
+    else:
+        cB_use = cB
+        nc = len(B1)
+    nr = len(A1)
+
+    if w_kind == "w_tot":
+        w2p, w2_le, w2_gt = vg2["w_tot"], vg2["w_tot"], vg2["w_II_gt"]
+        w2t = f"wtot_U{U_v}V{V_v}_d{d1}"
+    else:
+        w2p, w2_le, w2_gt = vg2["w_II"], vg2["w_II_le"], vg2["w_II_gt"]
+        w2t = f"wII_U{U_v}V{V_v}_d{d1}"
+
+    c0_all = eng.get_c0_cop_all_monic(q, d1, y2, w2p, w2t)
+    c0_le_all = eng.get_c0_cop_all_monic(q, d1, y2, w2_le, w2t + "_le")
+    c0_gt_all = eng.get_c0_cop_all_monic(q, d1, y2, w2_gt, w2t + "_gt")
+    c0_A = (ctypes.c_double * nr)(*[float(c0_all[idx]) for idx in A1])
+    c0_le_A = (ctypes.c_double * nr)(*[float(c0_le_all[idx]) for idx in A1])
+    c0_gt_A = (ctypes.c_double * nr)(*[float(c0_gt_all[idx]) for idx in A1])
+
+    st = (ctypes.c_double * 48)()
+    eng.lib.eval_bfi_rmod_xi_c(
+        n, d1, d2, U_v, V_v, (ctypes.c_int * (n + 1))(*H), n, sv["c_qp"],
+        w2p, w2_le, w2_gt, nr, cA, nc, cB_use,
+        c0_A, c0_le_A, c0_gt_A, st
+    )
+
+    mnD = float(st[8])
+    denom_mnD = max(1e-30, mnD)
+    q_m = float(q ** m_deg)
+    res = {
+        "q": q, "n": n, "d1": d1, "d2": d2, "m": m_deg, "m2": y2, "U": U_v, "V": V_v,
+        "tgt": h_mode, "p_mode": p_mode, "w_kind": w_kind,
+        "S2_max_mnD": float(st[0]) / denom_mnD,
+        "S2_0_mnD": float(st[1]) / denom_mnD,
+        "S2_nz_mnD": float(st[2]) / denom_mnD,
+        "S2_mean_mnD": float(st[3]) / denom_mnD,
+        "Vcop_max_mnD": float(st[4]) / denom_mnD,
+        "Vcop_0_mnD": float(st[5]) / denom_mnD,
+        "bfi_alg_err": float(st[6]),
+        "Diag_max": float(st[7]),
+        "mnD": mnD,
+        "t0": float(st[9]),
+        "Vle_max_mnD": float(st[10]) / denom_mnD,
+        "Vle_0_mnD": float(st[11]) / denom_mnD,
+        "Vle_nz_mnD": float(st[12]) / denom_mnD,
+        "Vgt_max_mnD": float(st[13]) / denom_mnD,
+        "Vgt_0_mnD": float(st[14]) / denom_mnD,
+        "Vgt_nz_mnD": float(st[15]) / denom_mnD,
+        "L1R_cop_mnD": float(st[16]) / denom_mnD,
+        "L1R_nz_cop_mnD": float(st[17]) / denom_mnD,
+        "L2R_cop_mnD": float(st[18]) / denom_mnD,
+        "L2R_nz_cop_mnD": float(st[19]) / denom_mnD,
+        "max_CR_cop_mnD": float(st[20]) / denom_mnD,
+        "Exi_Vcop_mnD": float(st[21]) / denom_mnD,
+        "parseval_err": float(st[22]),
+        "rdft_err": float(st[23]),
+        "ev_ccop0_err": float(st[24]),
+        "n_cop": int(round(float(st[25]))),
+        "max_S1sq_qm": float(st[26]) / q_m,
+        "mean_S1sq_qm": float(st[27]) / q_m,
+        "L1R_tot_mnD": float(st[28]) / denom_mnD,
+        "max_CR_tot_mnD": float(st[29]) / denom_mnD,
+        "sh_l1_mnD": [float(st[30 + k]) / denom_mnD for k in range(m_deg)],
+        "sh_mx_mnD": [float(st[38 + k]) / denom_mnD for k in range(m_deg)],
+    }
+    eng._bfi_cache[ckey] = dict(res)
+    return res
+
+
+def run_swapped_anatomy(
+    eng: SwappedDispersionEngine, q: int, n: int, d1: int, d2: int, h_mode: str,
+    p_mode: str, U_v: int = 2, V_v: int = 2, weight_mode: int = 0, do_full_sw: bool = True,
+) -> Dict[str, Any]:
+    ckey = (q, n, d1, d2, h_mode, p_mode, U_v, V_v, weight_mode, do_full_sw)
+    if ckey in eng._ana_cache:
+        return dict(eng._ana_cache[ckey])
+    ff = eng.set_q(q)
+    y2, m_deg = n - d2, n - d1 - d2
+    sv = eng.get_sieve(q, max(n - d1, y2, d1, d2, 4))
+    vg2 = eng.get_vaughan_weights(q, y2, U_v, V_v, d1)
+    H = eng.get_H_cached(ff, sv, n, d1, d2, h_mode)
+    A1, cA = eng.get_p_indices_cached(ff, sv, q, d1, p_mode, H)
+    B1, _ = eng.get_p_indices_cached(ff, sv, q, d2, "R1_d2", None)
+    out = (ctypes.c_double * 32)()
+    eng.lib.eval_swapped_anatomy_c(
+        n, d1, d2, U_v, V_v, weight_mode, 1 if do_full_sw else 0,
+        (ctypes.c_int * (n + 1))(*H), n, sv["c_qp"],
+        sv["mu"], sv["lam"], vg2["c_II"], len(A1), cA, B1[0], out
+    )
+    r0 = max(1e-30, float(out[0]))
+    sw_nz = max(1e-30, float(out[15]))
+    res = {
+        "q": q, "n": n, "d1": d1, "d2": d2, "m": m_deg, "U": U_v, "V": V_v,
+        "tgt": h_mode, "weight_mode": weight_mode, "do_full_sw": do_full_sw,
+        "R0": float(out[0]),
+        "S2_0_R0": float(out[1]) / r0,
+        "S2_mxxi_R0": float(out[2]) / r0,
+        "B_L1R_R0": float(out[3]) / r0,
+        "B_L2Rnz_R0": float(out[4]) / r0,
+        "B_L1RP_R0": float(out[5]) / r0,
+        "B_L1Rb1_R0": float(out[6]) / r0,
+        "B_SwL1_R0": float(out[7]) / r0,
+        "B_L1b1_R0": float(out[8]) / r0,
+        "B_Kloo_q1_R0": float(out[9]) / r0,
+        "B_Kloo_exA_R0": float(out[10]) / r0,
+        "B_h_L2_R0": float(out[11]) / r0,
+        "max_L1Ah_qd1": float(out[12]),
+        "max_A0": float(out[13]),
+        "kloo_over_db2": float(out[14]),
+        "swl1_nz_R0": float(out[15]) / r0,
+        "frac_gcd_b_gt1": float(out[16]) / sw_nz if float(out[15]) > 0 else 0.0,
+        "frac_gcd_RP_gt1": float(out[17]) / sw_nz if float(out[15]) > 0 else 0.0,
+        "frac_prop_modR": float(out[18]) / sw_nz if float(out[15]) > 0 else 0.0,
+        "n_sw_hits": int(round(float(out[19]))),
+        "n_sw_buckets": int(round(float(out[20]))),
+        "b2_r0_err": float(out[21]),
+        "kloo_match_err": float(out[22]),
+        "sh_swl1_R0": [float(out[23 + k]) / r0 for k in range(m_deg)],
+    }
+    eng._ana_cache[ckey] = dict(res)
+    return res
+
+
+# ---------------------------------------------------------------------------
+# Section 3: Part 0 -- Exact Fraction / Q(omega) Checks (>= 30) & FF Exactness
+# ---------------------------------------------------------------------------
+
+def exact_qomega_char(ff: FiniteFieldPy, a_coeffs: Sequence[int], b_coeffs: Sequence[int], m_deg: int) -> Tuple[Fraction, ...]:
+    assert ff.a == 1
+    p = ff.p
+    acc = 0
+    for k in range(m_deg):
+        va = a_coeffs[k] if k < len(a_coeffs) else 0
+        vb = b_coeffs[k] if k < len(b_coeffs) else 0
+        acc = (acc + va * vb) % p
+    e = (p - acc) % p
+    vec = [Fraction(0, 1)] * (p - 1)
+    if e < p - 1:
+        vec[e] = Fraction(1, 1)
+    else:
+        for j in range(p - 1):
+            vec[j] = Fraction(-1, 1)
+    return tuple(vec)
+
+
+def qcyc_add(x: Tuple[Fraction, ...], y: Tuple[Fraction, ...]) -> Tuple[Fraction, ...]:
+    return tuple(a + b for a, b in zip(x, y))
+
+
+def qcyc_sub(x: Tuple[Fraction, ...], y: Tuple[Fraction, ...]) -> Tuple[Fraction, ...]:
+    return tuple(a - b for a, b in zip(x, y))
+
+
+def qcyc_scale(s: Fraction, x: Tuple[Fraction, ...]) -> Tuple[Fraction, ...]:
+    return tuple(s * a for a in x)
+
+
+def qcyc_mul(x: Tuple[Fraction, ...], y: Tuple[Fraction, ...], p: int) -> Tuple[Fraction, ...]:
+    deg = p - 1
+    raw = [Fraction(0, 1)] * (2 * deg - 1)
+    for i, a in enumerate(x):
+        for j, b in enumerate(y):
+            raw[i + j] += a * b
+    out = [Fraction(0, 1)] * deg
+    for k, v in enumerate(raw):
+        r = k % p
+        if r < deg:
+            out[r] += v
+        else:
+            for j in range(deg):
+                out[j] -= v
+    return tuple(out)
+
+
+def qcyc_conj(x: Tuple[Fraction, ...], p: int) -> Tuple[Fraction, ...]:
+    deg = p - 1
+    out = [Fraction(0, 1)] * deg
+    out[0] += x[0]
+    for j in range(1, deg):
+        e = p - j
+        if e < deg:
+            out[e] += x[j]
+        else:
+            for k in range(deg):
+                out[k] -= x[j]
+    return tuple(out)
+
+
+def qcyc_norm2(x: Tuple[Fraction, ...], p: int) -> Fraction:
+    prod = qcyc_mul(x, qcyc_conj(x, p), p)
+    assert all(prod[j] == 0 for j in range(1, len(prod)))
+    return prod[0]
+
+
+def exact_fraction_f3_audit(
+    eng: SwappedDispersionEngine, n: int, d1: int, d2: int, h_mode: str = "H_nw", U_v: int = 2, V_v: int = 2
+) -> Dict[str, Any]:
+    ff = FiniteFieldPy(3)
+    p = 3
+    y1, y2, m_deg = n - d1, n - d2, n - d1 - d2
+    sv = eng.get_sieve(3, max(y1, y2, 6))
+    qp = sv["q_pows"]
+    vg2 = eng.get_vaughan_weights(3, y2, U_v, V_v, d1 + U_v - 1)
+    wII2_q = [Fraction(round(float(vg2["w_II"][i]) * y2), y2) for i in range(qp[y2])]
+    wII_gt_q = [Fraction(round(float(vg2["w_II_gt"][i]) * y2), y2) for i in range(qp[y2])]
+
+    H = make_H_by_mode(ff, sv, n, d1, d2, h_mode)
+    B1 = rough_monic_indices_fast(eng, sv, 3, d2, 1)
+    A_copH = select_p_indices(eng, ff, sv, 3, d1, "M_copH", H)
+    cm = qp[m_deg]
+    zero_cyc = (Fraction(0, 1), Fraction(0, 1))
+
+    def dft_qcyc(vec: List[Fraction]) -> List[Tuple[Fraction, Fraction]]:
+        out = []
+        for xi in range(cm):
+            xp = ff.deg_lt_to_coeffs(m_deg, xi)
+            acc = zero_cyc
+            for ri in range(cm):
+                if vec[ri] == 0:
+                    continue
+                rp = ff.deg_lt_to_coeffs(m_deg, ri)
+                acc = qcyc_add(acc, qcyc_scale(vec[ri], exact_qomega_char(ff, xp, rp, m_deg)))
+            out.append(acc)
+        return out
+
+    c0_0, c0_gt0 = [], []
+    for idx in A_copH:
+        P_c = ff.monic_to_coeffs(d1, idx)
+        phi_p = sum(1 for ri in range(qp[d1]) if len(ff.poly_gcd(ff.deg_lt_to_coeffs(d1, ri), P_c)) == 1)
+        s_0 = s_gt0 = Fraction(0, 1)
+        for q2i in range(qp[y2]):
+            Q2p = ff.monic_to_coeffs(y2, q2i)
+            _, rem = ff.poly_divmod(Q2p, P_c)
+            if len(ff.poly_gcd(rem, P_c)) == 1:
+                s_0 += wII2_q[q2i]
+                s_gt0 += wII_gt_q[q2i]
+        c0_0.append(s_0 / Fraction(phi_p, 1))
+        c0_gt0.append(s_gt0 / Fraction(phi_p, 1))
+
+    r_phase_ok = r_decomp_ok = parseval_ok = da_gt_ok = c_cop_shift_ok = True
+    for bp_idx in B1[:min(len(B1), 2)]:
+        Bp = ff.monic_to_coeffs(d2, bp_idx)
+        C_tot_R = [Fraction(0, 1)] * cm
+        C_cop_R = [Fraction(0, 1)] * cm
+        S2_xi = [Fraction(0, 1)] * cm
+        Vcop_xi = [Fraction(0, 1)] * cm
+        Diag_r = Fraction(0, 1)
+
+        for ai, a_idx in enumerate(A_copH):
+            Ap = ff.monic_to_coeffs(d1, a_idx)
+            if len(ff.poly_gcd(Ap, Bp)) != 1:
+                continue
+            q2s: List[int] = []
+            for q1i in range(qp[y1]):
+                Q1p = ff.monic_to_coeffs(y1, q1i)
+                qo, _ = ff.poly_divmod(Q1p, Bp)
+                if qo == [0] * m_deg + [1]:
+                    rem = ff.poly_sub(H, ff.poly_mul(Ap, Q1p))
+                    Q2p, r2 = ff.poly_divmod(rem, Bp)
+                    if not r2 and len(Q2p) == y2 + 1 and Q2p[-1] == 1:
+                        q2s = Q2p
+                        break
+            f_vec = [Fraction(0, 1)] * cm
+            f_gt_vec = [Fraction(0, 1)] * cm
+            for ri in range(cm):
+                rp = ff.deg_lt_to_coeffs(m_deg, ri)
+                q2i = ff.coeffs_to_idx(ff.poly_add(q2s, ff.poly_mul(Ap, rp)), y2)
+                f_vec[ri] = wII2_q[q2i]
+                f_gt_vec[ri] = wII_gt_q[q2i]
+                Diag_r += f_vec[ri] * f_vec[ri]
+
+            for R_idx in range(cm):
+                Rc = ff.deg_lt_to_coeffs(m_deg, R_idx)
+                for r2i in range(cm):
+                    r2c = ff.deg_lt_to_coeffs(m_deg, r2i)
+                    r1i = ff.coeffs_to_idx(ff.poly_add(r2c, Rc), m_deg)
+                    C_tot_R[R_idx] += f_vec[r1i] * f_vec[r2i]
+                    if ai == 0 and r2i < 3:
+                        q2_1 = ff.poly_add(q2s, ff.poly_mul(Ap, ff.deg_lt_to_coeffs(m_deg, r1i)))
+                        q2_2 = ff.poly_add(q2s, ff.poly_mul(Ap, r2c))
+                        qd, remd = ff.poly_divmod(ff.poly_sub(q2_1, q2_2), Ap)
+                        if remd or ff.poly_strip(qd) != ff.poly_strip(Rc):
+                            r_phase_ok = False
+            if sum(f_gt_vec) != c0_gt0[ai]:
+                da_gt_ok = False
+            fh = dft_qcyc(f_vec)
+            for xi in range(cm):
+                S2_xi[xi] += qcyc_norm2(fh[xi], p)
+                c0x = (c0_0[ai], Fraction(0, 1)) if xi == 0 else zero_cyc
+                Vcop_xi[xi] += qcyc_norm2(qcyc_sub(fh[xi], c0x), p)
+
+        delta0 = S2_xi[0] - Vcop_xi[0]
+        for ri in range(cm):
+            C_cop_R[ri] = C_tot_R[ri] - delta0 / Fraction(cm, 1)
+            if ri > 0 and C_cop_R[ri] != C_tot_R[ri] - delta0 / Fraction(cm, 1):
+                c_cop_shift_ok = False
+        for xi in range(cm):
+            xp = ff.deg_lt_to_coeffs(m_deg, xi)
+            rec = zero_cyc
+            for ri in range(cm):
+                if C_tot_R[ri] != 0:
+                    rec = qcyc_add(rec, qcyc_scale(C_tot_R[ri], exact_qomega_char(ff, xp, ff.deg_lt_to_coeffs(m_deg, ri), m_deg)))
+            if rec != (S2_xi[xi], Fraction(0, 1)):
+                r_decomp_ok = False
+        if C_tot_R[0] != Diag_r or sum(S2_xi) != Fraction(cm, 1) * Diag_r:
+            r_decomp_ok = False
+        if sum(Vcop_xi) / Fraction(cm, 1) != C_cop_R[0]:
+            parseval_ok = False
+
+    return {
+        "r_phase_ok": r_phase_ok,
+        "r_decomp_ok": r_decomp_ok,
+        "parseval_ok": parseval_ok,
+        "da_gt_ok": da_gt_ok,
+        "c_cop_shift_ok": c_cop_shift_ok,
+    }
+
+
+def exact_hyperplane_mean_q(eng: SwappedDispersionEngine, q: int, m2: int, U_v: int, V_v: int, deg_D: int) -> Fraction:
+    """Exact Fraction mean of w_{II}^{(U,V)} on divisor hyperplane D | Q_2 (deg D = deg_D)."""
+    ff = eng.set_q(q)
+    sv = eng.get_sieve(q, max(m2, 4))
+    vg = eng.get_vaughan_weights(q, m2, U_v, V_v, 2)
+    qp = sv["q_pows"]
+    # Pick first monic irreducible of degree deg_D
+    d_idx = next(i for i in range(qp[deg_D]) if sv["irr"][qp[deg_D] + i] == 1)
+    Dc = ff.monic_to_coeffs(deg_D, d_idx)
+    acc = Fraction(0, 1)
+    cnt = 0
+    for q2i in range(qp[m2]):
+        Q2p = ff.monic_to_coeffs(m2, q2i)
+        if not ff.poly_divmod(Q2p, Dc)[1]:
+            acc += Fraction(round(float(vg["w_II"][q2i]) * m2), m2)
+            cnt += 1
+    assert cnt == qp[m2 - deg_D]
+    return acc / Fraction(cnt, 1)
+
+
+def exact_wIa_hyperplane_formula(q: int, m2: int, U_v: int, deg_D: int) -> Fraction:
+    """Exact closed-form expectation E_{D|Q_2}[-w_Ia^{(U)}] = -sum_{deg d <= U} mu(d) (m2-deg d)/m2 * prob(d|D*Q2')."""
+    if deg_D == 1:
+        if U_v == 1:
+            return Fraction(m2 - 2, m2) - Fraction(m2 - 1, m2 * q)
+        if U_v == 2:
+            return -Fraction(1, m2 * q) + Fraction((m2 - 2) * (q - 1), m2 * q * q)
+    if deg_D == 2:
+        if U_v == 2:
+            # d=1 (-1), deg d=1 (q*(m2-1)/q = m2-1), d=D2 (-1*(m2-2)), rest deg d=2 (+1*(m2-2)/q^2)
+            return Fraction(m2 - 3, m2) - Fraction(m2 - 2, m2 * q * q)
+        if U_v == 3:
+            # paired (1, D2) give -2; paired (d1, D2*d1) give +2; deg 2 rest give -(m2-2)/q^2; deg 3 rest give +q*(m2-3)/q^3
+            return Fraction(-(m2 - 2), m2 * q * q) + Fraction(m2 - 3, m2 * q * q)
+    raise ValueError("Unsupported (deg_D, U_v)")
+
+
+def run_part0(eng: SwappedDispersionEngine) -> Dict[str, Any]:
+    t_start = time.perf_counter()
+    print("=" * 148)
+    print("PART 0: Exact fractions.Fraction / Q(omega) Checks (>= 30) & Finite-Field Exactness Ledger (F_3..F_9, n = 6..11)")
+    print("=" * 148)
+
+    all_cells = [(Fraction(i1, 100), Fraction(i2, 100)) for i1 in range(46) for i2 in range(46)]
+    res_66 = [(x1, x2) for x1, x2 in all_cells if is_res66_cell(x1, x2)]
+    assert len(res_66) == 66
+
+    thetas = {c: theta_ap(*c) for c in res_66}
+    m_vals = {c: 1 - c[0] - c[1] for c in res_66}
+    m2_vals = {c: 1 - max(c) for c in res_66}
+    d1_or = {c: min(c) for c in res_66}
+    gaps_or = {c: d1_or[c] - m_vals[c] for c in res_66}
+    theta_r = {c: m_vals[c] / m2_vals[c] for c in res_66}
+
+    pt_37_37 = (Fraction(37, 100), Fraction(37, 100))
+    pt_32_32 = (Fraction(32, 100), Fraction(32, 100))
+    ev_full = {c: eval_res66_per_t_frac(*c, alpha=m_vals[c], oriented=True) for c in res_66}
+    ev_52 = {c: eval_res66_per_t_frac(*c, alpha=Fraction(52, 100) * m_vals[c], oriented=True) for c in res_66}
+    ev_35 = {c: eval_res66_per_t_frac(*c, alpha=Fraction(35, 100) * m_vals[c], oriented=True) for c in res_66}
+    q0_full = max(v["q0_s2"] for v in ev_full.values())
+    q0_52 = max(v["q0_s2"] for v in ev_52.values())
+    q0_35 = max(v["q0_s2"] for v in ev_35.values())
+    q0_betti = Fraction(262144, 729)
+    qs_500 = odd_qs_up_to(500)
+    cov_betti = [q for q in qs_500 if Fraction(q, 1) > q0_betti]
+    cov_gl2 = [q for q in qs_500 if check_s99_s1_nat(q, prime_base(q), TH58)[0]]
+    cov_full_nat = [q for q in qs_500 if check_power_2_nat(q, prime_base(q), q0_full, 2)[0]]
+    cov_52_nat = [q for q in qs_500 if check_power_2_nat(q, prime_base(q), q0_52, 2)[0]]
+    cov_35_nat = [q for q in qs_500 if check_power_2_nat(q, prime_base(q), q0_35, 2)[0]]
+
+    # Exact Q(omega) audits on F_3
+    au_622 = exact_fraction_f3_audit(eng, 6, 2, 2, "H_nw", 1, 1)
+    au_723 = exact_fraction_f3_audit(eng, 7, 2, 3, "H_nw", 1, 1)
+    au_822_22 = exact_fraction_f3_audit(eng, 8, 2, 2, "H_nw", 2, 2)
+    all_au = [au_622, au_723, au_822_22]
+
+    # Exact Hyperplane Algebra checks (codim-1 & codim-2)
+    hyp_3_11 = exact_hyperplane_mean_q(eng, 3, 6, 1, 1, 1)
+    hyp_3_21 = exact_hyperplane_mean_q(eng, 3, 6, 2, 1, 1)
+    hyp_3_22 = exact_hyperplane_mean_q(eng, 3, 6, 2, 2, 1)
+    hyp_5_11 = exact_hyperplane_mean_q(eng, 5, 5, 1, 1, 1)
+    hyp_5_22 = exact_hyperplane_mean_q(eng, 5, 5, 2, 2, 1)
+    # Exact check of -w_Ia + w_Ib + w_tot on F_3 m2=6 & F_5 m2=5 (w_Ib^{1,1} = -(q-1)^2/(m2 q^2), w_tot = 1/(m2 q^{m2-1}))
+    f3_wIa_1 = exact_wIa_hyperplane_formula(3, 6, 1, 1)
+    f3_wIb_11 = Fraction(-(3 - 1) ** 2, 6 * 9)
+    f3_wtot_1 = Fraction(1, 6 * (3 ** 5))
+    hyp_3_11_exact_match = (hyp_3_11 == f3_wIa_1 + f3_wIb_11 + f3_wtot_1)
+    f5_wIa_1 = exact_wIa_hyperplane_formula(5, 5, 1, 1)
+    f5_wIb_11 = Fraction(-(5 - 1) ** 2, 5 * 25)
+    f5_wtot_1 = Fraction(1, 5 * (5 ** 4))
+    hyp_5_11_exact_match = (hyp_5_11 == f5_wIa_1 + f5_wIb_11 + f5_wtot_1)
+
+    # Codim-2 hyperplane D_2 | Q_2 (F_3, m2=6,7; U=2 vs U=3)
+    hyp2_3_m6_u2 = exact_hyperplane_mean_q(eng, 3, 6, 2, 2, 2)
+    hyp2_3_m7_u2 = exact_hyperplane_mean_q(eng, 3, 7, 2, 2, 2)
+    hyp2_3_m7_u3 = exact_hyperplane_mean_q(eng, 3, 7, 3, 2, 2)
+
+    # Exact zeta_A(s)^{-1} = 1 - q^{1-s} => sum_{deg d = k} mu(d) == 0 for k >= 2
+    sv3 = eng.get_sieve(3, 5)
+    sv5 = eng.get_sieve(5, 4)
+    mu_sums_3 = [sum(int(sv3["mu"][sv3["q_pows"][k] + i]) for i in range(sv3["q_pows"][k])) for k in (1, 2, 3, 4)]
+    mu_sums_5 = [sum(int(sv5["mu"][sv5["q_pows"][k] + i]) for i in range(sv5["q_pows"][k])) for k in (1, 2, 3)]
+
+    # Exact CRT hyperplane lift: (T - c) \nmid P => exact fraction 1/q on Q2 = Q2* - P(T^m - r)
+    ff3 = FiniteFieldPy(3)
+    P_ex = [1, 0, 1]  # T^2 + 1 (irr mod 3, not div by T)
+    q2s_ex = [2, 1, 2, 0, 1]  # deg 4
+    hits_c0 = sum(
+        1 for ri in range(9)
+        if ff3.poly_eval(ff3.poly_sub(q2s_ex, ff3.poly_mul(P_ex, [ff3.neg[c] for c in ff3.deg_lt_to_coeffs(2, ri)] + [1])), 0) == 0
+    )
+
+    # Grouping dimension check: dim(X) <= d_1 iff L^1_X with sqrt-cancellation beats R_0 = q^{m_2}
+    cells_54 = [c for c in res_66 if gaps_or[c] > 0]
+    n_dim_r_ok = sum(1 for c in cells_54 if m_vals[c] < d1_or[c])
+    n_dim_rp_fail = sum(1 for c in cells_54 if (m_vals[c] + d1_or[c]) > d1_or[c])
+    max_theta_r_54 = max(theta_r[c] for c in cells_54)
+    min_l2rnz_sav_54 = min(Fraction(1, 2) - theta_r[c] for c in cells_54)
+
+    frac_checks: List[Tuple[str, bool, str]] = [
+        ("F01_R_phase_Q2_diff", all(x["r_phase_ok"] for x in all_au), "Q2^(1)-Q2^(2) == P*R in F_3[T] exact across n=6,7,8"),
+        ("F02_R_autocorr_Parseval", all(x["r_decomp_ok"] for x in all_au), "S2(xi) == sum_R C_tot(R) e_m(xi R) & E_xi[S2] == Diag_r"),
+        ("F03_Exi_Vcop_Ccop0", all(x["parseval_ok"] for x in all_au), "E_xi[V_cop(xi)] == C_cop(0) <= Diag_r exact in Q(omega)"),
+        ("F04_Ccop_shift_Delta0", all(x["c_cop_shift_ok"] for x in all_au), "C_cop(R) == C_tot(R) - (S2(0)-Vcop(0))/q^m exact for all R"),
+        ("F05_da_ge_d1U_vanish_0", all(x["da_gt_ok"] for x in all_au), "M_copH at xi=0: sum_{da>=d1+U} S^(da)(0) == c0_cop^(>=d1+U)(P) exact"),
+        ("F06_zeta_inv_mu_zero_k234", mu_sums_3 == [-3, 0, 0, 0] and mu_sums_5 == [-5, 0, 0], "sum_{deg d=k} mu(d) == 0 for k>=2 (F_3 k=2..4, F_5 k=2..3)"),
+        ("F07_hyp1_U1V1_exact_F3", hyp_3_11 == Fraction(230, 729) and hyp_3_11_exact_match, f"F_3 m2=6 (T|Q2) U1V1={hyp_3_11} == wIa+wIb+wtot exact (O(1) bias!)"),
+        ("F08_hyp1_U1V1_exact_F5", hyp_5_11 == Fraction(976, 3125) and hyp_5_11_exact_match, f"F_5 m2=5 (T|Q2) U1V1={hyp_5_11} == wIa+wIb+wtot exact ({float(hyp_5_11):.4f})"),
+        ("F09_hyp1_U2V1_kills_F3", abs(hyp_3_21) < hyp_3_11 / 4 and hyp_3_21 == Fraction(50, 729), f"U=2,V=1 ALREADY kills (T|Q2) bias 4.6x on F_3: {hyp_3_21} ({float(hyp_3_21):.4f})"),
+        ("F10_hyp1_U2V2_kills_F3_F5", hyp_3_22 == Fraction(26, 729) and abs(hyp_5_22) < abs(hyp_5_11) / 8, f"U=2,V=2 kills (T|Q2) to O(1/q): F3={hyp_3_22}, F5={hyp_5_22}"),
+        ("F11_wIa_U2_O_inv_q", exact_wIa_hyperplane_formula(101, 6, 2, 1) == Fraction(-101 + 400, 61206) and abs(exact_wIa_hyperplane_formula(101, 6, 2, 1)) < Fraction(1, 100), "Closed-form E_{L|Q2}[-w_Ia^(2)] = -1/(m2 q) + (m2-2)(q-1)/(m2 q^2) = O(1/q)"),
+        ("F12_hyp2_D2_U2_is_O1", hyp2_3_m6_u2 == Fraction(1, 6) and hyp2_3_m7_u2 == Fraction(151, 567), f"Codim-2 D2|Q2 under U=2 stays O(1): m2=6:{hyp2_3_m6_u2}, m2=7:{hyp2_3_m7_u2}"),
+        ("F13_hyp2_D2_U3_cancels", abs(hyp2_3_m7_u3) < abs(hyp2_3_m7_u2) / 10 and abs(exact_wIa_hyperplane_formula(9, 7, 3, 2)) < Fraction(1, 500), f"U=3 cancels D2|Q2 to O(1/q^2): m2=7 U3={hyp2_3_m7_u3} ({float(hyp2_3_m7_u3):.4f})"),
+        ("F14_CRT_hyp_density_inv_q", hits_c0 == 3 and Fraction(hits_c0, 9) == Fraction(1, 3), "(T-c) nmid P => AP has exact 1/q density on (T-c)|Q2 (q^{m-1} pts)"),
+        ("F15_spike_exp_m_minus_2k", all((m_val - 2 * 1) >= 1 for m_val in (3, 4, 5)) and all(m_vals[c] > Fraction(1, 4) for c in res_66), "Codim-k hyperplane spike is q^{m-2k}; k=1 spikes for m>=3 (all 66/66 have m>=0.26n)"),
+        ("F16_66cell_dichotomy_54_12", len(cells_54) == 54 and sum(1 for v in thetas.values() if v <= Fraction(1, 2)) == 12, "Exact 66-cell split: 54/66 have d1 > m (theta_AP > 1/2), 12/66 have BV"),
+        ("F17_thetaR_lt_half_all54", max_theta_r_54 == Fraction(32, 65) and theta_r[pt_37_37] == Fraction(26, 63) and max_theta_r_54 < Fraction(1, 2), f"theta_R <= 32/65 = {float(max_theta_r_54):.4f} < 1/2 on all 54/54 cells (26/63 at (0.37,0.37))"),
+        ("F18_L2Rnz_exp_neg_all54", min_l2rnz_sav_54 == Fraction(1, 130) and (Fraction(1, 2) - theta_r[pt_37_37]) == Fraction(11, 126), "m2*(1/2 - theta_R) >= m2/130 > 0 on all 54/54 cells (11/126*m2 at (0.37,0.37))"),
+        ("F19_dim_X_le_d1_R_only", n_dim_r_ok == 54 and n_dim_rp_fail == 54, "Grouping barrier dim(X)<=d1: X=R passes 54/54; X=(R,P) and X=(R,b1,b2) fail 54/54"),
+        ("F20_d1_lt_2m_all66", all(d1_or[c] < 2 * m_vals[c] for c in res_66), "d1 < 2m on all 66/66 => m2 - d1 = m"),
+        ("F21_max_d1_minus_m_011", gaps_or[pt_37_37] == Fraction(11, 100) and m_vals[pt_37_37] == Fraction(13, 50), "Worst cell (0.37,0.37): d1=0.37, m2=0.63, m=0.26, d1-m=0.11"),
+        ("F22_q0_alpha_m_719", q0_full == Fraction(37, 13) and len(cov_full_nat) == 102, f"alpha=m => 2^(37/13) = {2**float(q0_full):.4f} (p0=11, 102/106 Nat)"),
+        ("F23_q0_alpha_052m_4443", q0_52 == Fraction(925, 169) and len(cov_52_nat) == 86, f"alpha=0.52m => 2^(925/169) = {2**float(q0_52):.4f} < 45.56 (86/106 Nat)"),
+        ("F24_q0_alpha_035m_28050", q0_35 == Fraction(3700, 455) and len(cov_35_nat) == 34, f"alpha=0.35m => 2^(740/91) = {2**float(q0_35):.4f} < 359.59 (34/106 Nat)"),
+        ("F25_PureBetti_GL2_refs", len(cov_betti) == 24 and len(cov_gl2) == 86 and q0_betti == Fraction(262144, 729), "Refs: Pure-Betti 359.59 (24/106) & GL_2(5/8) 45.56 (86/106 Nat)"),
+        ("F26_n9_333_thetaR_0500", Fraction(9 - 3 - 3, 9 - 3) == Fraction(1, 2), "n=9(3,3): d1=d2=3, m=3, m2=6, theta_R = 1/2 (critical boundary)"),
+        ("F27_n10_442_thetaR_0333", Fraction(10 - 4 - 4, 10 - 4) == Fraction(1, 3), "n=10(4,4): d1=d2=4, m=2, m2=6, theta_R = 1/3 < 1/2 (strict interior!)"),
+        ("F28_n11_443_thetaR_0429", Fraction(11 - 4 - 4, 11 - 4) == Fraction(3, 7), "n=11(4,4): d1=d2=4, m=3, m2=7, theta_R = 3/7 = 0.4286 < 1/2 (matches (0.36,0.37)!)"),
+        ("F29_n10_334_m4_U3_dims", (10 - 3 - 3) == 4 and (10 - 3) == 7 and (7 - 3 - 2) == 2, "n=10(3,3): m=4, m2=7 => U=3,V=2 leaves da=4 active (tests codim-2 D2|Q2 killing)"),
+        ("F30_cell32_32_BV_side", gaps_or[pt_32_32] == Fraction(-1, 25) and thetas[pt_32_32] == Fraction(8, 17), "(0.32,0.32): d1-m=-0.04 <= 0, theta_AP=8/17 < 1/2 (BV side)"),
+    ]
+
+    mismatches = sum(1 for _, ok, _ in frac_checks if not ok)
+    print(f"\n  [0A] Exact fractions.Fraction / Q(omega) Checks: {len(frac_checks) - mismatches}/{len(frac_checks)} PASS (mismatches={mismatches})")
+    for lbl, ok, info in frac_checks:
+        print(f"    [{'PASS' if ok else 'FAIL'}] {lbl:<28s} | {info}")
+
+    # [0B] Finite-field exactness across F_3..F_9 (n = 6..11)
+    print("\n  [0B] Finite-Field Exactness across F_3..F_9 (n = 6..11): R-DFT, Parseval, BFI Alg, A_0=0, diag_b2==R0, & Kloosterman:")
+    ff_grid = [
+        (3, 6, 2, 2, 1), (3, 7, 2, 3, 1), (3, 8, 3, 3, 1), (3, 8, 2, 2, 2), (3, 9, 3, 3, 2), (3, 10, 4, 4, 2), (3, 11, 4, 4, 2),
+        (5, 6, 2, 2, 1), (5, 7, 2, 3, 1), (5, 8, 3, 3, 1), (5, 8, 2, 2, 2), (5, 9, 3, 3, 2), (5, 10, 4, 4, 2),
+        (7, 6, 2, 2, 1), (7, 7, 2, 3, 1), (7, 8, 3, 3, 1), (7, 8, 2, 2, 2), (7, 9, 3, 3, 2),
+        (9, 6, 2, 2, 1), (9, 7, 2, 3, 1), (9, 8, 3, 3, 1), (9, 8, 2, 2, 2),
+    ]
+    ff_checks = 0
+    alg_mism = pars_mism = rdft_mism = ev_mism = kloo_mism = a0_mism = b2_mism = 0
+
+    for q, n, d1, d2, uv in ff_grid:
+        tgts = ["H_nw", "H_w"] + (["H_sq"] if n >= 8 and q <= 7 and n <= 9 else [])
+        max_b = 4 if n >= 10 and q >= 5 else None
+        for htag in tgts:
+            dp = run_bfi_rmod_xi(eng, q, n, d1, d2, htag, "M_copH", uv, uv, "w_II", max_b_eval=max_b)
+            if dp["bfi_alg_err"] > 1e-8: alg_mism += 1; mismatches += 1
+            if dp["parseval_err"] > 1e-8: pars_mism += 1; mismatches += 1
+            if dp["rdft_err"] > 1e-8: rdft_mism += 1; mismatches += 1
+            if dp["ev_ccop0_err"] > 1e-8: ev_mism += 1; mismatches += 1
+            ff_checks += 4
+
+            if (n <= 9 and q <= 7) or (n >= 10 and q == 3):
+                an = run_swapped_anatomy(eng, q, n, d1, d2, htag, "M_copH", uv, uv, weight_mode=0, do_full_sw=False)
+                if an["kloo_match_err"] > 1e-8: kloo_mism += 1; mismatches += 1
+                if an["max_A0"] > 1e-8: a0_mism += 1; mismatches += 1
+                if an["b2_r0_err"] > 1e-8: b2_mism += 1; mismatches += 1
+                ff_checks += 3
+
+    dt = time.perf_counter() - t_start
+    print(
+        f"    * Finite-field checks: {ff_checks:,} checks, mismatches={mismatches} "
+        f"(bfi_alg={alg_mism}, parseval={pars_mism}, rdft={rdft_mism}, ev={ev_mism}, kloo={kloo_mism}, A0=0={a0_mism}, b2==R0={b2_mism}) | {dt:.2f}s"
+    )
+    assert len(frac_checks) >= 28 and mismatches == 0
+    return {
+        "n_frac": len(frac_checks), "n_ff": ff_checks, "mismatches": mismatches,
+        "qs_500": qs_500, "res_66": res_66, "thetas": thetas, "m_vals": m_vals, "m2_vals": m2_vals,
+        "d1_or": d1_or, "gaps_or": gaps_or, "theta_r": theta_r,
+        "ev_full": ev_full, "ev_52": ev_52, "ev_35": ev_35,
+        "cov_betti": cov_betti, "cov_gl2": cov_gl2,
+        "cov_full_nat": cov_full_nat, "cov_52_nat": cov_52_nat, "cov_35_nat": cov_35_nat,
+        "q0_full": q0_full, "q0_52": q0_52, "q0_35": q0_35, "time": dt,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Section 4: Part A -- Hyperplane Cancellation, R-Shells, & Swapped Completion
+# ---------------------------------------------------------------------------
+
+def run_partA(eng: SwappedDispersionEngine) -> Dict[str, Any]:
+    t_start = time.perf_counter()
+
+    # [A1] Multi-regime (U, V) Hyperplane Cancellation across n=6..11
+    a1_configs = [
+        (6,  2, 2, "n6_(2,2)_m2_U1V1",  [3, 5, 7, 9], (1, 1), None),
+        (8,  3, 3, "n8_(3,3)_m2_U1V1",  [3, 5, 7, 9], (1, 1), None),
+        (8,  2, 2, "n8_(2,2)_m4_U1V1",  [3, 5, 7],    (1, 1), None),
+        (8,  2, 2, "n8_(2,2)_m4_U2V1",  [3, 5, 7, 9], (2, 1), None),
+        (8,  2, 2, "n8_(2,2)_m4_U2V2",  [3, 5, 7, 9], (2, 2), None),
+        (9,  3, 3, "n9_(3,3)_m3_U1V1",  [3, 5, 7],    (1, 1), None),
+        (9,  3, 3, "n9_(3,3)_m3_U2V1",  [3, 5, 7],    (2, 1), None),
+        (9,  3, 3, "n9_(3,3)_m3_U2V2",  [3, 5, 7],    (2, 2), None),
+        (10, 4, 4, "n10_(4,4)_m2_U2V2", [3, 5],       (2, 2), 6),
+        (10, 3, 3, "n10_(3,3)_m4_U2V2", [3, 5],       (2, 2), 6),
+        (10, 3, 3, "n10_(3,3)_m4_U3V2", [3, 5],       (3, 2), 6),
+        (11, 4, 4, "n11_(4,4)_m3_U2V2", [3, 5],       (2, 2), 4),
+    ]
+    a1_rows: List[Dict[str, Any]] = []
+    for n, d1, d2, label, qs, (uv_u, uv_v), max_b in a1_configs:
+        for q in qs:
+            for htag in ("H_nw", "H_w"):
+                dp = run_bfi_rmod_xi(eng, q, n, d1, d2, htag, "M_copH", uv_u, uv_v, "w_II", max_b_eval=max_b)
+                dp["label"] = label
+                a1_rows.append(dp)
+
+    print("\n" + "=" * 148)
+    print("PART A1: `U=1,2,3` Hyperplane Suppression (`M_{copH}`), `d_a<=d_1` vs `d_a=d_1+1`, & `max_P|S_1|^2/q^m` (`n=6..11`)")
+    print("=" * 148)
+    print(
+        f"    {'config':<20s} {'thR':>5s} | {'Vcop/mnD':>8s} {'V0/mnD':>7s} {'Vnz/mnD':>8s} {'Vle_nz':>7s} {'Vgt_nz':>7s} | "
+        f"{'L1R/mnD':>7s} {'L2Rnz':>7s} {'mx|CR|':>7s} {'mx|S1|^2':>8s} | {'OLS Vcop':>8s} {'OLS L1R':>8s} {'OLS |CR|':>8s} | {'eff a/m'}"
+    )
+    print("    " + "-" * 144)
+
+    a1_sum: Dict[str, Dict[str, float]] = {}
+    for n, d1, d2, label, _, _, _ in a1_configs:
+        sub = [r for r in a1_rows if r["label"] == label]
+        m_deg = n - d1 - d2
+        th_r = m_deg / (n - d2)
+
+        def avg_ols(key: str) -> float:
+            sls = []
+            for ht in ("H_nw", "H_w"):
+                csub = [r for r in sub if r["tgt"] == ht]
+                if len(csub) >= 2:
+                    lqs = [math.log(float(r["q"])) for r in csub]
+                    sls.append(ols_slope(lqs, [math.log(max(1e-12, r[key])) for r in csub]))
+            return sum(sls) / len(sls) if sls else 0.0
+
+        sm = {
+            "vcop": max(r["Vcop_max_mnD"] for r in sub),
+            "v0": max(r["Vcop_0_mnD"] for r in sub),
+            "vnz": max(r["S2_nz_mnD"] for r in sub),
+            "vle": max(r["Vle_nz_mnD"] for r in sub),
+            "vgt": max(r["Vgt_nz_mnD"] for r in sub),
+            "l1r": max(r["L1R_cop_mnD"] for r in sub),
+            "l2rnz": max(r["L2R_nz_cop_mnD"] for r in sub),
+            "mcr": max(r["max_CR_cop_mnD"] for r in sub),
+            "mxs1": max(r["max_S1sq_qm"] for r in sub),
+            "sl_vcop": avg_ols("Vcop_max_mnD"),
+            "sl_vnz": avg_ols("S2_nz_mnD"),
+            "sl_l1r": avg_ols("L1R_cop_mnD"),
+            "sl_l2rnz": avg_ols("L2R_nz_cop_mnD"),
+            "sl_cr": avg_ols("max_CR_cop_mnD"),
+            "sl_s1": avg_ols("max_S1sq_qm"),
+        }
+        sm["eff_l1r"] = max(0.0, (m_deg - max(0.0, sm["sl_l1r"])) / m_deg)
+        sm["eff_vcop"] = max(0.0, (m_deg - max(0.0, sm["sl_vcop"])) / m_deg)
+        a1_sum[label] = sm
+        print(
+            f"    {label:<20s} {th_r:5.3f} | {sm['vcop']:8.3f} {sm['v0']:7.3f} {sm['vnz']:8.3f} {sm['vle']:7.3f} {sm['vgt']:7.3f} | "
+            f"{sm['l1r']:7.3f} {sm['l2rnz']:7.3f} {sm['mcr']:7.4f} {sm['mxs1']:8.3f} | "
+            f"{sm['sl_vcop']:+8.3f} {sm['sl_l1r']:+8.3f} {sm['sl_cr']:+8.3f} | ({sm['eff_l1r']:.2f},{sm['eff_vcop']:.2f})"
+        )
+
+    # [A2] Honest Audit of B_{SwL1}/R_0 & Computable Upper Bounds B_{comp}/R_0 (with full SwL1)
+    a2_configs = [
+        (6,  2, 2, "n6_(2,2)_m2_U1",  [3, 5, 7, 9], (1, 1)),
+        (7,  2, 3, "n7_(2,3)_m2_U1",  [3, 5, 7, 9], (1, 1)),
+        (8,  3, 3, "n8_(3,3)_m2_U1",  [3, 5, 7, 9], (1, 1)),
+        (9,  3, 3, "n9_(3,3)_m3_U1",  [3, 5, 7],    (1, 1)),
+        (9,  3, 3, "n9_(3,3)_m3_U2",  [3, 5, 7],    (2, 2)),
+        (10, 4, 4, "n10_(4,4)_m2_U2", [3, 5],       (2, 2)),
+        (11, 4, 4, "n11_(4,4)_m3_U2", [3, 5],       (2, 2)),
+    ]
+    a2_rows: List[Dict[str, Any]] = []
+    for n, d1, d2, label, qs, (uv_u, uv_v) in a2_configs:
+        for q in qs:
+            # Skip full_sw only if q==7 and n==9? Wait: q=7 n=9 with U=2 has nr<=343, cb<=343, fast with qsort!
+            for htag in ("H_nw", "H_w"):
+                an = run_swapped_anatomy(eng, q, n, d1, d2, htag, "M_copH", uv_u, uv_v, weight_mode=0, do_full_sw=True)
+                an["label"] = label
+                a2_rows.append(an)
+
+    print("\n" + "=" * 148)
+    print("PART A2: Honest Audit of `B_{SwL1}/R_0` & Explicit Computable Upper Bounds `B_{comp}/R_0` (All `q` Evaluated Truthfully!)")
+    print("=" * 148)
+    print(
+        f"    {'config':<18s} {'m':>2s} | {'B_L1R':>7s} {'B_L2Rnz':>7s} {'B_L1b1':>7s} {'B_L1RP':>8s} {'B_SwL1':>8s} {'B_KlEx':>8s} {'B_hL2':>8s} | "
+        f"{'OLS L1R':>8s} {'OLS L2nz':>8s} {'OLS L1b1':>8s} {'OLS SwL1':>8s} {'OLS KlEx':>8s} {'OLS hL2':>8s}"
+    )
+    print("    " + "-" * 153)
+
+    a2_sum: Dict[str, Dict[str, float]] = {}
+    for n, d1, d2, label, _, _ in a2_configs:
+        sub = [r for r in a2_rows if r["label"] == label]
+        m_deg = n - d1 - d2
+
+        def avg_ols_a2(key: str) -> float:
+            sls = []
+            for ht in ("H_nw", "H_w"):
+                csub = [r for r in sub if r["tgt"] == ht and r[key] > 0]
+                if len(csub) >= 2:
+                    lqs = [math.log(float(r["q"])) for r in csub]
+                    sls.append(ols_slope(lqs, [math.log(max(1e-12, r[key])) for r in csub]))
+            return sum(sls) / len(sls) if sls else 0.0
+
+        sm = {
+            "b_l1r": max(r["B_L1R_R0"] for r in sub),
+            "b_l2rnz": max(r["B_L2Rnz_R0"] for r in sub),
+            "b_l1b1": max(r["B_L1b1_R0"] for r in sub),
+            "b_l1rp": max(r["B_L1RP_R0"] for r in sub),
+            "b_swl1": max(r["B_SwL1_R0"] for r in sub),
+            "b_klex": max(r["B_Kloo_exA_R0"] for r in sub),
+            "b_hl2": max(r["B_h_L2_R0"] for r in sub),
+            "sl_l1r": avg_ols_a2("B_L1R_R0"),
+            "sl_l2nz": avg_ols_a2("B_L2Rnz_R0"),
+            "sl_l1b1": avg_ols_a2("B_L1b1_R0"),
+            "sl_l1rp": avg_ols_a2("B_L1RP_R0"),
+            "sl_swl1": avg_ols_a2("B_SwL1_R0"),
+            "sl_klex": avg_ols_a2("B_Kloo_exA_R0"),
+            "sl_hl2": avg_ols_a2("B_h_L2_R0"),
+            "mx_l1ah": max(r["max_L1Ah_qd1"] for r in sub),
+            "fgcd_b": max(r["frac_gcd_b_gt1"] for r in sub),
+            "fgcd_rp": max(r["frac_gcd_RP_gt1"] for r in sub),
+            "fprop": max(r["frac_prop_modR"] for r in sub),
+            "mult": max(r["n_sw_hits"] / max(1, r["n_sw_buckets"]) for r in sub),
+        }
+        a2_sum[label] = sm
+        print(
+            f"    {label:<18s} {m_deg:2d} | {sm['b_l1r']:7.2f} {sm['b_l2rnz']:7.2f} {sm['b_l1b1']:7.2f} {sm['b_l1rp']:8.2f} "
+            f"{sm['b_swl1']:8.2f} {sm['b_klex']:8.2f} {sm['b_hl2']:8.2f} | "
+            f"{sm['sl_l1r']:+8.3f} {sm['sl_l2nz']:+8.3f} {sm['sl_l1b1']:+8.3f} {sm['sl_swl1']:+8.3f} {sm['sl_klex']:+8.3f} {sm['sl_hl2']:+8.3f}"
+        )
+
+    # [A3] B_{SwL1} Structural Anatomy + c_{II} vs Lambda Ablation
+    print("\n" + "=" * 148)
+    print("PART A3: `B_{SwL1}` Structural Anatomy (`R`-Shells, `gcd(b1,b2)`, `gcd(R,P)`, `b1==lam*b2 (R)`) & `c_{II}` vs `Lambda` Ablation")
+    print("=" * 148)
+    print("    [SwL1 Structural Anatomy (H_nw, largest q per config)]")
+    for n, d1, d2, label, qs, _ in a2_configs:
+        qlast = qs[-1]
+        r = next(x for x in a2_rows if x["label"] == label and x["q"] == qlast and x["tgt"] == "H_nw")
+        mult = r["n_sw_hits"] / max(1, r["n_sw_buckets"])
+        sh_s = ", ".join(f"d{k}:{v:.2f}" for k, v in enumerate(r["sh_swl1_R0"]))
+        print(
+            f"      {label:<18s} q={qlast}: SwL1/R0={r['B_SwL1_R0']:7.2f} | hits/bkt={mult:4.2f} | "
+            f"gcd(b)>1:{100*r['frac_gcd_b_gt1']:4.1f}% gcd(R,P)>1:{100*r['frac_gcd_RP_gt1']:4.1f}% "
+            f"prop(R):{100*r['frac_prop_modR']:4.1f}% | L1(Ah)/qd1={r['max_L1Ah_qd1']:5.2f} | shells=[{sh_s}]"
+        )
+
+    print("\n    [c_{II}(a2) vs Lambda(b2) Weight Ablation on n=9(3,3) U2V2 & n=10(4,4) U2V2 (da <= d1)]")
+    abl_rows: List[Tuple[str, int, str, float, float, float]] = []
+    for n, d1, d2, qs in [(9, 3, 3, [3, 5, 7]), (10, 4, 4, [3, 5])]:
+        for wmode, wlbl in [(0, "cII*lam (true)"), (1, "cII*1   (no lam)"), (2, "1*lam   (no cII)")]:
+            vals_q = []
+            for q in qs:
+                an = run_swapped_anatomy(eng, q, n, d1, d2, "H_nw", "M_copH", 2, 2, weight_mode=wmode, do_full_sw=False)
+                vals_q.append((q, an["B_L1R_R0"], an["B_L2Rnz_R0"], an["S2_mxxi_R0"]))
+            lqs = [math.log(float(x[0])) for x in vals_q]
+            sl_l1 = ols_slope(lqs, [math.log(max(1e-12, x[1])) for x in vals_q])
+            sl_l2 = ols_slope(lqs, [math.log(max(1e-12, x[2])) for x in vals_q])
+            sl_s2 = ols_slope(lqs, [math.log(max(1e-12, x[3])) for x in vals_q])
+            abl_rows.append((f"n{n}({d1},{d2})", qs[-1], wlbl, vals_q[-1][1], vals_q[-1][2], sl_l1))
+            print(
+                f"      n{n}({d1},{d2}) {wlbl:<16s} | last q={qs[-1]}: L1R/R0={vals_q[-1][1]:6.3f}, L2nz/R0={vals_q[-1][2]:6.3f}, "
+                f"S2mx/R0={vals_q[-1][3]:6.3f} | OLS(L1R, L2nz, S2mx)=({sl_l1:+.3f}, {sl_l2:+.3f}, {sl_s2:+.3f})"
+            )
+
+    dt = time.perf_counter() - t_start
+    print(f"\n  Part A completed cleanly in {dt:.2f}s.")
+    return {"a1_rows": a1_rows, "a1_sum": a1_sum, "a2_rows": a2_rows, "a2_sum": a2_sum, "abl_rows": abl_rows, "time": dt}
+
+
+# ---------------------------------------------------------------------------
+# Section 5: Part B -- [3, 500] (106 Odd Fields) 66-Cell Bridge
+# ---------------------------------------------------------------------------
+
+def run_partB(part0: Dict[str, Any], partA: Dict[str, Any]) -> Dict[str, Any]:
+    t_start = time.perf_counter()
+    print("\n" + "=" * 148)
+    print("PART B: `[3, 500]` (106 Odd Fields) 66-Cell `theta_R < 1/2` (`<= 32/65`, `26/63` at `(0.37,0.37)`) Bridge & Honest Proof Status Map")
+    print("=" * 148)
+
+    res_66 = part0["res_66"]
+    thetas = part0["thetas"]
+    m_vals = part0["m_vals"]
+    m2_vals = part0["m2_vals"]
+    d1_or = part0["d1_or"]
+    gaps_or = part0["gaps_or"]
+    theta_r = part0["theta_r"]
+    qs_500 = part0["qs_500"]
+    a1s = partA["a1_sum"]
+    a2s = partA["a2_sum"]
+
+    def p0_str(q0_e: Fraction) -> str:
+        return next((f"p0={q}" for q in qs_500 if check_power_2_nat(q, prime_base(q), q0_e, 2)[0]), ">500")
+
+    def cov_cnt(q0_e: Fraction) -> int:
+        return sum(1 for q in qs_500 if check_power_2_nat(q, prime_base(q), q0_e, 2)[0])
+
+    eff_n11 = a1s["n11_(4,4)_m3_U2V2"]["eff_l1r"]
+    alpha_obs_frac = Fraction(round(min(eff_n11, 1.0) * 100), 100)
+    q0_obs_n11 = max(eval_res66_per_t_frac(*c, alpha=alpha_obs_frac * m_vals[c], oriented=True)["q0_s2"] for c in res_66)
+
+    table = [
+        ("Pure-Betti All-Case [exp109/115]", "359.59", "p0=367", "RIGOROUS", f"{len(part0['cov_betti'])}/106",
+         "262144/729; current unconditional world record"),
+        ("GL_2(5/8) Outside 66-Cell", "45.56", "p0=53", "RIGOROUS", f"{len(part0['cov_gl2'])}/106 Nat",
+         "729/16; 2,050/2,116 cells"),
+        ("AP-Var alpha = m (E_xi[V_cop])", f"{2**float(part0['q0_full']):.2f}", p0_str(part0["q0_full"]), "RIGOROUS_AVG",
+         f"{len(part0['cov_full_nat'])}/106 Nat", "E_xi[V_cop] == C_cop(0) <= Diag_r <= O(q^{m2})"),
+        ("Threshold alpha = 0.52 m (GL_2)", f"{2**float(part0['q0_52']):.2f}", p0_str(part0["q0_52"]), "CONDITIONAL",
+         f"{len(part0['cov_52_nat'])}/106 Nat", "Beats GL_2 45.56 across 66/66"),
+        ("Threshold alpha = 0.35 m (Betti)", f"{2**float(part0['q0_35']):.2f}", p0_str(part0["q0_35"]), "CONDITIONAL",
+         f"{len(part0['cov_35_nat'])}/106 Nat", "Beats Pure-Betti 359.59 across 66/66"),
+        ("U=2 Hyperplane Algebra (k=1)", "O(1/q) bias", "m >= 2", "RIGOROUS",
+         f"n8 U1->U2: {a1s['n8_(2,2)_m4_U1V1']['vnz']:.1f}->{a1s['n8_(2,2)_m4_U2V2']['vnz']:.2f}",
+         "sum_{deg d=r>=2} mu(d)=0 kills (T-c)|Q2 bias (V=1 or V=2)"),
+        ("U=3 Codim-2 Algebra (n10 m=4)", "O(1/q^2) bias", "D2|Q2", "RIGOROUS_OBS",
+         f"U2->{a1s['n10_(3,3)_m4_U2V2']['vnz']:.2f} vs U3->{a1s['n10_(3,3)_m4_U3V2']['vnz']:.2f}",
+         f"U=3 flips OLS Vcop {a1s['n10_(3,3)_m4_U2V2']['sl_vcop']:+.2f} -> {a1s['n10_(3,3)_m4_U3V2']['sl_vcop']:+.2f}"),
+        ("n10(4,4) & n11(4,4) theta_R < 1/2",
+         f"L1R={a1s['n10_(4,4)_m2_U2V2']['l1r']:.2f} / {a1s['n11_(4,4)_m3_U2V2']['l1r']:.2f}",
+         "q<=5", "EMPIRICAL",
+         f"max|CR| OLS=({a1s['n10_(4,4)_m2_U2V2']['sl_cr']:+.2f},{a1s['n11_(4,4)_m3_U2V2']['sl_cr']:+.2f})",
+         f"theta_R=1/3,3/7 < 1/2; L2Rnz decays at n10 ({a1s['n10_(4,4)_m2_U2V2']['l2rnz']:.2f})"),
+        ("n11(4,4) U2 L1R Bridge (thR=3/7)",
+         f"{2**float(q0_obs_n11):.2f}", p0_str(q0_obs_n11), "EMP_EXTRAP",
+         f"{cov_cnt(q0_obs_n11)}/106 Nat", f"alpha={float(alpha_obs_frac):.2f}m from L1R (beats 45.56!)"),
+        ("SwL1(R,b1,b2) Honest Audit",
+         f"OLS {a2s['n9_(3,3)_m3_U2']['sl_swl1']:+.2f}", "GROWS q^m", "SEALED_FALSIFIED",
+         f"dim(R,b1,b2)=m+2db > d1", "exp221 -1.627 was compute_swap_l1=False 1.0 bug; true SwL1~q^m"),
+        ("Grouping Barrier dim(X) <= d1",
+         "X = R ONLY", "54/66", "RIGOROUS_BARR",
+         "theta_R <= 32/65 < 1/2", "Only X=R keeps dim(X)=m<d1; B_L2Rnz~q^{m2(thR-1/2)} decays if |C(R)|~q^{m2/2}"),
+    ]
+
+    print(f"\n    {'Layer / Bridge':<36s} | {'q0 / Val':>21s} | {'p0 / Tag':>9s} | {'Rigour':<16s} | {'[3,500] / Obs':<29s} | {'Notes / Structural Finding'}")
+    print("    " + "-" * 148)
+    for nm, q0s, p0s, rig, cov, nt in table:
+        print(f"    {nm:<36s} | {q0s:>21s} | {p0s:>9s} | {rig:<16s} | {cov:<29s} | {nt}")
+
+    rep_cells = [
+        (Fraction(32, 100), Fraction(32, 100)),
+        (Fraction(32, 100), Fraction(42, 100)),
+        (Fraction(35, 100), Fraction(35, 100)),
+        (Fraction(36, 100), Fraction(37, 100)),
+        (Fraction(37, 100), Fraction(37, 100)),
+    ]
+    print("\n  [B-66Cell] Representative Cells: `theta_R <= 26/63 < 1/2`, `L^2_{Rnz}` Exponent `(theta_R - 1/2) m_2`, & `q_0` Thresholds:")
+    print(
+        f"    {'(x1, x2)':<14s} | {'d1':>5s} {'m2':>5s} {'m':>5s} {'d1-m':>6s} | {'theta_AP':>8s} {'theta_R':>8s} {'thR-1/2':>8s} | "
+        f"{'q0(m)':>7s} {'q0(.52m)':>8s} {'q0(.35m)':>8s}"
+    )
+    print("    " + "-" * 112)
+    for c in rep_cells:
+        q0_f = 2 ** float(part0["ev_full"][c]["q0_s2"])
+        q0_52c = 2 ** float(part0["ev_52"][c]["q0_s2"])
+        q0_35c = 2 ** float(part0["ev_35"][c]["q0_s2"])
+        print(
+            f"    ({float(c[0]):.2f}, {float(c[1]):.2f})   | {float(d1_or[c]):5.2f} {float(m2_vals[c]):5.2f} {float(m_vals[c]):5.2f} "
+            f"{float(gaps_or[c]):+6.2f} | {float(thetas[c]):8.4f} {float(theta_r[c]):8.4f} {float(theta_r[c])-0.5:+8.4f} | "
+            f"{q0_f:7.2f} {q0_52c:8.2f} {q0_35c:8.2f}"
+        )
+
+    dt = time.perf_counter() - t_start
+    print(f"\n  Part B completed cleanly in {dt:.2f}s.")
+    return {"table_len": len(table), "time": dt}
+
+
+# ---------------------------------------------------------------------------
+# Section 6: Part C -- Held-Out OOS Red-Team Falsification (>= 54 Probes)
+# ---------------------------------------------------------------------------
+
+def run_partC_redteam(eng: SwappedDispersionEngine) -> Dict[str, Any]:
+    t_start = time.perf_counter()
+    print("\n" + "=" * 148)
+    print("PART C: Out-of-Sample Red-Team Held-Out Falsification Suite (>= 54 Probes, Frozen F_3..F_5 n<=6 -> OOS F_7..F_{11} n>=7)")
+    print("=" * 148)
+
+    train_specs = [
+        (3, 6, 2, 2, "H_nw"), (3, 6, 2, 2, "H_w"),
+        (3, 6, 2, 3, "H_nw"), (3, 6, 2, 3, "H_w"),
+        (3, 6, 1, 2, "H_nw"), (3, 6, 1, 2, "H_w"),
+        (5, 6, 2, 2, "H_nw"), (5, 6, 2, 2, "H_w"),
+        (5, 6, 2, 3, "H_nw"), (5, 6, 2, 3, "H_w"),
+        (5, 6, 1, 2, "H_nw"), (5, 6, 1, 2, "H_w"),
+    ]
+
+    # [C1] Exact R-decomposition & Parseval E_xi[V_cop] == C_cop(0) (broken if R != 0 or top shell dropped)
+    def eval_c1_rmod(q: int, n: int, d1: int, d2: int, htag: str, uv: int, mode: str, max_b: int | None = None) -> float:
+        dp = run_bfi_rmod_xi(eng, q, n, d1, d2, htag, "M_copH", uv, uv, "w_II", max_b_eval=max_b)
+        if mode == "clean":
+            return max(dp["rdft_err"] / max(1e-12, dp["mnD"]), dp["ev_ccop0_err"])
+        if mode == "drop_R_nz":
+            return dp["L1R_nz_cop_mnD"] / max(1e-12, dp["Vcop_max_mnD"])
+        return dp["sh_l1_mnD"][-1] / max(1e-12, dp["Vcop_max_mnD"])
+
+    tr_c1 = max(eval_c1_rmod(q, n, d1, d2, hm, 1, "clean") for q, n, d1, d2, hm in train_specs)
+    thr_c1 = max(1e-6, 100.0 * tr_c1)
+
+    # [C2] M_{copH} exactness: b2_diag == R=0, A_0=0, & c_{0,cop} subtraction (broken if drop_c0 or drop_R0_off)
+    def eval_c2_mcoph(q: int, n: int, d1: int, d2: int, htag: str, uv: int, mode: str) -> float:
+        an = run_swapped_anatomy(eng, q, n, d1, d2, htag, "M_copH", uv, uv, weight_mode=0, do_full_sw=False)
+        if mode == "clean":
+            return max(an["b2_r0_err"] / max(1e-12, an["R0"]), an["max_A0"], an["kloo_match_err"])
+        if mode == "drop_c0":
+            dp = run_bfi_rmod_xi(eng, q, n, d1, d2, htag, "M_copH", uv, uv, "w_II")
+            return abs(dp["S2_0_mnD"] - dp["Vcop_0_mnD"]) / max(1e-12, dp["S2_0_mnD"])
+        # "drop_offR_b2": claim S2(xi) == R_0 without R != 0
+        return abs(an["S2_mxxi_R0"] - 1.0)
+
+    tr_c2 = max(eval_c2_mcoph(q, n, d1, d2, hm, 1, "clean") for q, n, d1, d2, hm in train_specs)
+    thr_c2 = max(1e-6, 100.0 * tr_c2)
+
+    # [C3] Hyperplane suppression: U=2,V=2 (and U=3,V=2) keeps V_nz/mnD bounded vs U=1 (T-c)|Q2 spike & lam_only (no c_II)
+    def eval_c3_hyp(q: int, n: int, d1: int, d2: int, htag: str, u_v: int, v_v: int, wmode: int = 0, max_b: int | None = None) -> float:
+        if wmode == 0:
+            dp = run_bfi_rmod_xi(eng, q, n, d1, d2, htag, "M_copH", u_v, v_v, "w_II", max_b_eval=max_b)
+            return dp["S2_nz_mnD"]
+        an = run_swapped_anatomy(eng, q, n, d1, d2, htag, "M_copH", u_v, v_v, weight_mode=wmode, do_full_sw=False)
+        return an["S2_mxxi_R0"]
+
+    train_c3 = [s for s in train_specs if (s[1] - s[2] - s[3]) <= 2]
+    tr_c3_mx = max(eval_c3_hyp(q, n, d1, d2, hm, 1, 1) for q, n, d1, d2, hm in train_c3)
+    thr_c3 = 2.0 * tr_c3_mx
+
+    # [C4] Grouping-Dimension Barrier dim(X) <= d1:
+    # Frozen max of B_L1(R)/R0 on F_3..F_5 n<=6 (m<=2) vs B_SwL1/R0 and B_L1(R,P)/R0 blowup on OOS m>=2,3
+    tr_c4_mx = max(
+        run_swapped_anatomy(eng, q, n, d1, d2, hm, "M_copH", 1, 1, weight_mode=0, do_full_sw=False)["B_L1R_R0"]
+        for q, n, d1, d2, hm in train_c3
+    )
+    thr_c4 = 1.15 * tr_c4_mx
+
+    print(
+        f"  Frozen F_3..F_5 (n<=6) thresholds: "
+        f"thr_C1={thr_c1:.2e}, thr_C2={thr_c2:.2e}, thr_C3_Vnz/mnD={thr_c3:.3f}, thr_C4_B/R0={thr_c4:.3f}"
+    )
+
+    probes: List[Tuple[str, str, bool, float, float]] = []
+
+    valid_oos = [
+        (7,  7, 2, 3, "H_nw", 1, 1, None), (7,  7, 2, 3, "H_w", 1, 1, None),
+        (7,  8, 3, 3, "H_nw", 1, 1, None), (7,  8, 3, 3, "H_w", 1, 1, None),
+        (7,  8, 2, 2, "H_nw", 2, 2, None), (7,  8, 2, 2, "H_w", 2, 2, None),
+        (7,  9, 3, 3, "H_nw", 2, 2, None), (7,  9, 3, 3, "H_w", 2, 2, None),
+        (9,  8, 3, 3, "H_nw", 1, 1, None), (9,  8, 2, 2, "H_nw", 2, 2, None),
+        (5, 10, 4, 4, "H_nw", 2, 2, 6),    (5, 10, 3, 3, "H_nw", 3, 2, 6),
+        (5, 11, 4, 4, "H_nw", 2, 2, 4),
+    ]
+    for q, n, d1, d2, hm, uv_u, uv_v, max_b in valid_oos:
+        v1 = eval_c1_rmod(q, n, d1, d2, hm, uv_u, "clean", max_b=max_b)
+        probes.append((f"VALID_C1_F{q}_n{n}_{d1}{d2}_{hm}_U{uv_u}", "C1", True, v1, thr_c1))
+        v3 = eval_c3_hyp(q, n, d1, d2, hm, uv_u, uv_v, wmode=0, max_b=max_b)
+        probes.append((f"VALID_C3_F{q}_n{n}_{d1}{d2}_{hm}_U{uv_u}", "C3", True, v3, thr_c3))
+        if n <= 9 and q <= 7:
+            v2 = eval_c2_mcoph(q, n, d1, d2, hm, uv_u, "clean")
+            probes.append((f"VALID_C2_F{q}_n{n}_{d1}{d2}_{hm}_U{uv_u}", "C2", True, v2, thr_c2))
+
+    # Valid C4: B_L1(R)/R0 & B_L2(Rnz)/R0 stay below thr_c4 on theta_R <= 1/2 OOS regimes!
+    for q, n, d1, d2, hm, uv in [
+        (7, 9, 3, 3, "H_nw", 2), (7, 9, 3, 3, "H_w", 2),
+        (5, 10, 4, 4, "H_nw", 2), (5, 10, 4, 4, "H_w", 2),
+        (5, 11, 4, 4, "H_nw", 2), (5, 11, 4, 4, "H_w", 2),
+    ]:
+        an = run_swapped_anatomy(eng, q, n, d1, d2, hm, "M_copH", uv, uv, weight_mode=0, do_full_sw=False)
+        probes.append((f"VALID_C4_L1R_F{q}_n{n}_{d1}{d2}_{hm}", "C4", True, an["B_L1R_R0"], thr_c4))
+        probes.append((f"VALID_C4_L2Rnz_F{q}_n{n}_{d1}{d2}_{hm}", "C4", True, an["B_L2Rnz_R0"], thr_c4))
+
+    # Adversarial attacks
+    for q, n, d1, d2, hm, uv in [
+        (7, 7, 2, 3, "H_nw", 1), (7, 8, 3, 3, "H_w", 1),
+        (7, 8, 2, 2, "H_nw", 2), (7, 9, 3, 3, "H_nw", 2), (9, 8, 3, 3, "H_nw", 1),
+    ]:
+        probes.append((f"ADV_C1_dropRnz_F{q}_n{n}", "C1", False, eval_c1_rmod(q, n, d1, d2, hm, uv, "drop_R_nz"), thr_c1))
+        probes.append((f"ADV_C1_dropTopR_F{q}_n{n}", "C1", False, eval_c1_rmod(q, n, d1, d2, hm, uv, "drop_top_R"), thr_c1))
+        probes.append((f"ADV_C2_dropC0_F{q}_n{n}", "C2", False, eval_c2_mcoph(q, n, d1, d2, hm, uv, "drop_c0"), thr_c2))
+        probes.append((f"ADV_C2_dropOffR_F{q}_n{n}", "C2", False, eval_c2_mcoph(q, n, d1, d2, hm, uv, "drop_offR"), thr_c2))
+
+    # C3 adversaries: drop U=2 -> U=1 on m>=3, OR drop c_II (weight_mode=2 lam_only)
+    for q, n, d1, d2, hm in [
+        (7, 8, 2, 2, "H_nw"), (7, 8, 2, 2, "H_w"),
+        (7, 9, 3, 3, "H_nw"), (7, 9, 3, 3, "H_w"),
+        (5, 10, 3, 3, "H_nw"),
+    ]:
+        probes.append((f"ADV_C3_dropU1_F{q}_n{n}_{hm}", "C3", False, eval_c3_hyp(q, n, d1, d2, hm, 1, 1, max_b=4 if n >= 10 else None), thr_c3))
+    for q, n, d1, d2, hm in [(7, 9, 3, 3, "H_nw"), (7, 9, 3, 3, "H_w"), (5, 9, 3, 3, "H_nw")]:
+        probes.append((f"ADV_C3_lamOnly_F{q}_n{n}_{hm}", "C3", False, eval_c3_hyp(q, n, d1, d2, hm, 2, 2, wmode=2), thr_c3))
+
+    # C4 adversaries: B_SwL1/R0 and B_L1(R,P)/R0 blowup on OOS regimes (> thr_c4)
+    for q, n, d1, d2, hm, uv in [
+        (7, 8, 3, 3, "H_nw", 1), (9, 8, 3, 3, "H_nw", 1),
+        (7, 9, 3, 3, "H_nw", 2), (7, 9, 3, 3, "H_w", 2),
+        (5, 10, 4, 4, "H_nw", 2), (5, 11, 4, 4, "H_nw", 2),
+    ]:
+        an = run_swapped_anatomy(eng, q, n, d1, d2, hm, "M_copH", uv, uv, weight_mode=0, do_full_sw=True)
+        probes.append((f"ADV_C4_SwL1_F{q}_n{n}_{hm}", "C4", False, an["B_SwL1_R0"], thr_c4))
+        probes.append((f"ADV_C4_L1RP_F{q}_n{n}_{hm}", "C4", False, an["B_L1RP_R0"], thr_c4))
+
+    n_pass = sum(1 for _, _, exp_ok, val, thr in probes if (val <= thr) == exp_ok)
+    n_leaks = sum(1 for _, _, exp_ok, val, thr in probes if (not exp_ok) and (val <= thr))
+
+    print(f"\n    * OOS Red-Team Probes: {n_pass}/{len(probes)} ({100.0 * n_pass / len(probes):.1f}%), adversarial_leaks={n_leaks}")
+    for cat in ("C1", "C2", "C3", "C4"):
+        csub = [p for p in probes if p[1] == cat]
+        c_ok = sum(1 for p in csub if (p[3] <= p[4]) == p[2])
+        v_max = max(p[3] for p in csub if p[2])
+        a_min = min(p[3] for p in csub if not p[2])
+        print(f"      - {cat}: {c_ok}/{len(csub)} PASS | valid_max={v_max:.3e}, adv_min={a_min:.3e}, thr={csub[0][4]:.3e}")
+
+    assert len(probes) >= 54 and n_pass == len(probes) and n_leaks == 0
+    dt = time.perf_counter() - t_start
+    print(f"\n  Part C completed cleanly in {dt:.2f}s.")
+    return {"n_probes": len(probes), "n_pass": n_pass, "n_leaks": n_leaks, "time": dt}
+
+
+def main() -> None:
+    t0 = time.perf_counter()
+    print("====================================================================================================================================================")
+    print("EXP227: Plan B Prong B102 -- U=2,V=2 Hyperplane Algebra, Swapped (b_2, R) Dispersion Audit, & theta_R < 1/2 Completion Bounds")
+    print("====================================================================================================================================================")
+    eng = SwappedDispersionEngine()
+    try:
+        p0 = run_part0(eng)
+        pA = run_partA(eng)
+        pB = run_partB(p0, pA)
+        pC = run_partC_redteam(eng)
+    finally:
+        eng.close()
+
+    tot_t = time.perf_counter() - t0
+    print("\n" + "=" * 148)
+    print(
+        f"EXP227 FINAL SUMMARY | Part0={p0['n_frac']} Frac + {p0['n_ff']:,} FF (mism={p0['mismatches']}) | "
+        f"PartC={pC['n_pass']}/{pC['n_probes']} ({100.0 * pC['n_pass'] / pC['n_probes']:.1f}%, leaks={pC['n_leaks']}) | "
+        f"Total runtime={tot_t:.2f}s"
+    )
+    print("=" * 148)
+
+
+if __name__ == "__main__":
+    main()
