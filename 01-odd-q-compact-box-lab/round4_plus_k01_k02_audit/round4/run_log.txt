@@ -1,0 +1,221 @@
+# [Sanitized: local machine paths redacted for public archive; original commands & outputs preserved verbatim]
+Complete final regression: PowerShell input, process streams and exit codes
+& '<LOCAL_PYTHON_EXE>' -I -B -X utf8 outputs/round4/replay.py --archive <LOCAL_DOWNLOADS>/odd_q_downward_push_final_release.zip --early <LOCAL_DOWNLOADS>/odd_q_downward_push_2026-12-16.zip --prior outputs/odd_q_review_round3.zip --lean '<LOCAL_LEAN_EXE>' --packages '<LOCAL_PATH>'
+
+replay 3.12.14 (main, Aug 25 2026, 14:01:42) [MSC v.1944 64 bit (AMD64)] at <LOCAL_PATH>
+INPUT 097bc95d44007e938c1c55ae9639d59e5ffa74de49b6ab30d80f2df0185d5301 <LOCAL_DOWNLOADS>/odd_q_downward_push_final_release.zip
+INPUT 8888cd8355ba4ef23ea9725832a4f694cda6b8bd3ddff7541b6b25f4ca9845da <LOCAL_DOWNLOADS>/odd_q_downward_push_2026-12-16.zip
+INPUT c05801feec699577a4269bf92046f9a708d40c8b63d21aa81d037ab900c04956 outputs\odd_q_review_round3.zip
+$ <LOCAL_PYTHON_EXE> -I -B -X utf8 <LOCAL_PATH> --release <LOCAL_DOWNLOADS>/odd_q_downward_push_final_release.zip --early <LOCAL_DOWNLOADS>/odd_q_downward_push_2026-12-16.zip --gate
+66 cells, 12 BV, 54 Hybrid. C and F: mean over targets. F2 low band only: uniform.
+Source hashes and 19 dependency lists checked. Release missing: ['exp272', 'exp295', 'exp313', 'exp315']
+N02 witness arithmetic and E exponent comparison passed; not a proof of asymptotics.
+Node audit: {'PROVED': 2, 'COUNTEREXAMPLE': 3, 'OPEN': 5, 'LOCAL': 1, 'PARTIAL': 4, 'EMPIRICAL': 1, 'BLOCKED': 3}
+Not certified: ['N02', 'N03', 'N04', 'N05', 'N06', 'N07', 'N09', 'N10', 'N11', 'N12', 'N13', 'N14', 'N15', 'N16', 'N17', 'N18', 'N19']
+NOT READY. Need a pointwise high-frequency proof, full application and formalization.
+[exit] 2
+$ <LOCAL_LEAN_EXE> --version
+Lean (version 4.36.0, x86_64-w64-windows-gnu, commit 611c117bfaf7b7ae1cfcf246ce6fba31e8f509e9, Release)
+[exit] 0
+Mathlib pinned rev fc4f59e577feb1a4956671bc04ac18aaaf8cd842
+FILE 2f2737ac0ae695301e59a4387baaeac93091d54ff9a5e93ef2a58dc6069b4186 AngleBudget.lean 6
+$ <LOCAL_LEAN_EXE> <LOCAL_PATH>
+'AngleBudget.full_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'AngleBudget.retained' depends on axioms: [propext, Classical.choice, Quot.sound]
+'AngleBudget.finite_short' depends on axioms: [propext, Classical.choice, Quot.sound]
+'AngleBudget.same_top' depends on axioms: [propext, Classical.choice, Quot.sound]
+'AngleBudget.still_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'AngleBudget.benchmark' does not depend on any axioms
+[exit] 0
+FILE 72cef36696a9839a050b55c29efb581a0cc3567e4a771d74ed747427bdb53d44 GramPoint.lean 26
+$ <LOCAL_LEAN_EXE> <LOCAL_PATH>
+'GramPoint.sum_congr' depends on axioms: [Quot.sound]
+'GramPoint.sum_zero' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.sum_add' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.sum_sub' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.mul_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.sum_mul' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.bar_sum' depends on axioms: [propext]
+'GramPoint.swap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.perm_sum' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.map_sum' depends on axioms: [propext]
+'GramPoint.rotate' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.block_swap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.entry_expansion' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.gram_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.pair_by_lag' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.gram_by_lag' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.center_cancel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.diff_kernel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.center_kernel' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.centered_by_lag' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.integer_gram' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.sum_on' does not depend on any axioms
+'GramPoint.pick' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.orthogonal_energy' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.gram_residual' depends on axioms: [propext, Classical.choice, Quot.sound]
+'GramPoint.gram_residual_energy' depends on axioms: [propext, Classical.choice, Quot.sound]
+[exit] 0
+FILE 29d60db6c460474b64b89b4612c2f206b5065736280a4c0bcfbd421b67185695 HalfConductor.lean 13
+$ <LOCAL_LEAN_EXE> <LOCAL_PATH>
+'HalfConductor.read_back' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.deg_build' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.vanish_from_monomials' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.monic_annihilator' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.same_fiber' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.half_depth' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.rem_small' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.rectangular_split' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.window_unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.primitive_unique' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.through_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.primitive_exists' depends on axioms: [propext, Classical.choice, Quot.sound]
+'HalfConductor.primitive_window' depends on axioms: [propext, Classical.choice, Quot.sound]
+[exit] 0
+FILE d173b67be3023d2bcd5e625e5ebdd92ede64fad031b308ee93d9b7173f407007 OperatorBudget.lean 13
+$ <LOCAL_LEAN_EXE> <LOCAL_PATH>
+'OperatorBudget.box_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OperatorBudget.regular_max' depends on axioms: [propext, Quot.sound]
+'OperatorBudget.regular_budget' depends on axioms: [propext, Quot.sound]
+'OperatorBudget.frobenius_budget' depends on axioms: [propext, Quot.sound]
+'OperatorBudget.exceptional_main_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OperatorBudget.exceptional_error_max' depends on axioms: [propext, Quot.sound]
+'OperatorBudget.exceptional_error_strong' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OperatorBudget.exceptional_error_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OperatorBudget.corners' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OperatorBudget.threshold' does not depend on any axioms
+'OperatorBudget.power_budget' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OperatorBudget.power_300' depends on axioms: [propext, Classical.choice, Quot.sound]
+'OperatorBudget.absorb' depends on axioms: [propext, Classical.choice, Quot.sound]
+[exit] 0
+FILE 1b583ba75e98ae6abb9cad78de2c01a1e0f34eb19a1cbf222758dae803ca1258 RectangleBudget.lean 17
+$ <LOCAL_LEAN_EXE> <LOCAL_PATH>
+'RectangleBudget.window_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.box_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.regular_max' depends on axioms: [propext, Quot.sound]
+'RectangleBudget.below_cut' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.upper_wedge' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.wedge_identity' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.cut_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.exceptional_both' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.nonunit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.gap_bounds' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.layered_dominates' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.layer_gain' depends on axioms: [propext, Quot.sound]
+'RectangleBudget.two_gains' depends on axioms: [propext, Quot.sound]
+'RectangleBudget.deficit' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.layered_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.unresolved_wedge' depends on axioms: [propext, Classical.choice, Quot.sound]
+'RectangleBudget.zero_corner' depends on axioms: [propext, Classical.choice, Quot.sound]
+[exit] 0
+FILE a452f1daf6e33731eca1c0a4b7cb2ba081992ed835fe2c66a8e3b1ab1c1c13e6 SparseUnitary.lean 16
+$ <LOCAL_LEAN_EXE> <LOCAL_PATH>
+'SparseUnitary.mono' does not depend on any axioms
+'SparseUnitary.add_sum' depends on axioms: [propext, Quot.sound]
+'SparseUnitary.mul_sum' depends on axioms: [propext]
+'SparseUnitary.sum_mul' depends on axioms: [propext]
+'SparseUnitary.swap' depends on axioms: [propext, Quot.sound]
+'SparseUnitary.cross' depends on axioms: [propext, Classical.choice, Quot.sound]
+'SparseUnitary.entry_bound' depends on axioms: [propext, Classical.choice, Quot.sound]
+'SparseUnitary.schur_add' depends on axioms: [propext, Classical.choice, Quot.sound]
+'SparseUnitary.signed_schur' depends on axioms: [propext, Classical.choice, Quot.sound]
+'SparseUnitary.optimize' depends on axioms: [propext, Classical.choice, Quot.sound]
+'SparseUnitary.schur_product' depends on axioms: [propext, Classical.choice, Quot.sound]
+'SparseUnitary.sparse_cap' depends on axioms: [propext, Quot.sound]
+'SparseUnitary.sparse_schur' depends on axioms: [propext, Classical.choice, Quot.sound]
+'SparseUnitary.mixed_half' depends on axioms: [propext, Quot.sound]
+'SparseUnitary.mixed_direct' depends on axioms: [propext, Quot.sound]
+'SparseUnitary.mixed_endpoint' depends on axioms: [propext, Classical.choice, Quot.sound]
+[exit] 0
+Lean declarations checked: 91
+FILE 8ca696e518c542610a807e3c752f0d264cec0e36db6f504e1ecb971f49a8f81d bands_test.py
+$ <LOCAL_PYTHON_EXE> -I -B -X utf8 <LOCAL_PATH>
+F3 independent frequencies by depth: [(0, 1), (1, 8), (2, 72), (3, 648)]
+direct vs inversion targets x pairs 4374
+ordinary and exceptional coefficient splits {'ordinary': 3510, 'exceptional': 864}
+PASS. Small-size identities only, not the analytic power saving.
+[exit] 0
+FILE 560bc7484759c0e3cf2fde8337298eb7b28475c520dbce60d0e1a567150e6e48 exceptional_test.py
+$ <LOCAL_PYTHON_EXE> -I -B -X utf8 <LOCAL_PATH>
+E1 exact n=6, d=b=m=2, deg D=1: 4374 pairs x targets; 486 with P|H; 3510 nonzero. PASS
+[exit] 0
+FILE 71aef9f5b5c5404ce56fdd040714ca96dac1ab3603cbdec110ee264570e87502 rect_test.py
+$ <LOCAL_PYTHON_EXE> -I -B -X utf8 <LOCAL_PATH>
+signed weight numerator Y*w: [(-4, 3), (-2, 3), (-1, 9), (0, 48), (1, 9), (2, 9)]
+rectangle e<=2, e+j<=4: distinct = 729 counts (e,j) = [((0, 0), 1), ((0, 1), 2), ((0, 2), 6), ((0, 3), 18), ((0, 4), 54), ((1, 0), 6), ((1, 1), 12), ((1, 2), 36), ((1, 3), 108), ((2, 0), 54), ((2, 1), 108), ((2, 2), 324)]
+local orbit principal terms: {'extra: other': 3618, 'irreducible: unit': 1971, 'extra: partial': 756, 'irreducible: P|E': 216} irreducible reductions changing j=0 principal term: 24
+direct signed M vs inverse: targets = 729 ordered pairs = 6 identities = 4374
+PASS: finite exact tests only.
+[exit] 0
+FILE 389299de82177246704c572843750e1668dde7db8c1226cf2ffe9c24895e1013 jacobi_tests.py
+$ <LOCAL_PYTHON_EXE> -I -B -X utf8 <LOCAL_PATH>
+cpython 3.12.14 q=3 exact cyclotomic tests
+t=1 M=3 factors=(3,) diagonal=3 primitive=2 primitive_avg_abs2=1/1 all_pairs=9 nonzero=3 zero=6
+t=2 M=3 factors=(3, 3) diagonal=9 primitive=6 primitive_avg_abs2=1/3 all_pairs=81 nonzero=21 zero=60
+t=3 M=9 factors=(9, 3) diagonal=27 primitive=18 primitive_avg_abs2=1/9 all_pairs=729 nonzero=183 zero=546
+t=4 M=9 factors=(9, 3, 3) diagonal=81 primitive=54 primitive_avg_abs2=1/27 all_pairs=6561 nonzero=1641 zero=4920
+t=5 M=9 factors=(9, 3, 3, 3) diagonal=243 primitive=162 primitive_avg_abs2=1/81
+t=6 M=9 factors=(9, 9, 3, 3) diagonal=729 primitive=486 primitive_avg_abs2=1/243
+t=7 M=9 factors=(9, 9, 3, 3, 3) diagonal=2187 primitive=1458 primitive_avg_abs2=1/729
+t=8 M=9 factors=(9, 9, 3, 3, 3, 3) diagonal=6561 primitive=4374 primitive_avg_abs2=1/2187
+t=9 M=27 factors=(27, 9, 3, 3, 3, 3) diagonal=19683 primitive=13122 primitive_avg_abs2=1/6561
+PASS: all-pair entries=7380, diagonal entries=29523; finite tests only.
+[exit] 0
+FILE cf53e0aa6afd455164b96740156a80cce3641c7e292b6b58d202adf1c35e407d finite_angles_test.py
+$ <LOCAL_PYTHON_EXE> -I -B -X utf8 <LOCAL_PATH>
+F3 CRT fibers: 15339 zero: 1350 exact conductor mask bounds: 38826 nonunit targets: 273 PASS
+[exit] 0
+$ <LOCAL_PYTHON_EXE> -I -B -X utf8 <LOCAL_PATH>
+Original audit of all 19 exp301 IDs/deps and prior decisions retained.
+Old audit: {'PROVED': 2, 'COUNTEREXAMPLE': 3, 'OPEN': 5, 'LOCAL': 1, 'PARTIAL': 4, 'EMPIRICAL': 1, 'BLOCKED': 3}
+Grid: 66 ordered points, 12 BV, 54 Hybrid. Squared exponents in k units.
+Exact local arithmetic: 298^36 < 2^296 < 299^36; 351^35 < 2^296 < 352^35.
+Corner e=182 c=218 p=182 z=h=v=0 t=35: current bound insufficient in 66 cells. Not counterexamples to the actual kernel.
+Largest sufficient integer exponent at benchmark: 35
+Open or blocked: ['R06', 'H02', 'K01', 'K02', 'K03', 'L02']
+Local regression passed, not a proof of uniform cancellation.
+[exit] 0
+$ <LOCAL_PYTHON_EXE> -I -B -X utf8 <LOCAL_PATH> --gate
+Original audit of all 19 exp301 IDs/deps and prior decisions retained.
+Old audit: {'PROVED': 2, 'COUNTEREXAMPLE': 3, 'OPEN': 5, 'LOCAL': 1, 'PARTIAL': 4, 'EMPIRICAL': 1, 'BLOCKED': 3}
+Grid: 66 ordered points, 12 BV, 54 Hybrid. Squared exponents in k units.
+Exact local arithmetic: 298^36 < 2^296 < 299^36; 351^35 < 2^296 < 352^35.
+Corner e=182 c=218 p=182 z=h=v=0 t=35: current bound insufficient in 66 cells. Not counterexamples to the actual kernel.
+Largest sufficient integer exponent at benchmark: 35
+Open or blocked: ['R06', 'H02', 'K01', 'K02', 'K03', 'L02']
+NOT READY: no unconditional threshold or end-to-end Lean theorem.
+[exit] 2
+Replay completed. A blocked publication gate is expected; no full theorem certified.
+[script exit] 0
+
+Initial grid generation:
+& '<LOCAL_PYTHON_EXE>' -I -B -X utf8 outputs/round4/check_progress.py --write-grid
+
+Original audit of all 19 exp301 IDs/deps and prior decisions retained.
+Old audit: {'PROVED': 2, 'COUNTEREXAMPLE': 3, 'OPEN': 5, 'LOCAL': 1, 'PARTIAL': 4, 'EMPIRICAL': 1, 'BLOCKED': 3}
+Grid: 66 ordered points, 12 BV, 54 Hybrid. Squared exponents in k units.
+Exact local arithmetic: 298^36 < 2^296 < 299^36; 351^35 < 2^296 < 352^35.
+Corner e=182 c=218 p=182 z=h=v=0 t=35: current bound insufficient in 66 cells. Not counterexamples to the actual kernel.
+Largest sufficient integer exponent at benchmark: 35
+Open or blocked: ['R06', 'H02', 'K01', 'K02', 'K03', 'L02']
+Local regression passed, not a proof of uniform cancellation.
+[script exit] 0
+
+Development failure, prior to replacing by_contra with by_cases under Init:
+<LOCAL_LEAN_EXE> outputs/round4/AngleBudget.lean [exit 1]
+outputs/round4/AngleBudget.lean:44:3: error: unknown tactic
+outputs/round4/AngleBudget.lean:43:56: error: unsolved goals
+k e c h v z p t : Int
+hw : wedge k e c
+hd : dataOK e h v z p t
+hp : p ≤ 164 * k
+⊢ 36 * k ≤ saving k e c h v z p t
+outputs/round4/AngleBudget.lean:52:3: error: unknown tactic
+outputs/round4/AngleBudget.lean:51:37: error: unsolved goals
+k e c h v z p : Int
+hw : wedge k e c
+hd : dataOK e h v z p 0
+⊢ 36 * k ≤ saving k e c h v z p 0
+
+Retried with by_cases, same command: exit 0, no diagnostics.
+Earlier development-only probe had a name lookup error and an earlier half_depth proof had a Nat.add_le_add_right orientation error. The transient raw probe and initial elaboration outputs were lost after a tool runtime reset; no transcript for those two errors is reconstructed. The full final run above uses the corrected files.

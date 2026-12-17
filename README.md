@@ -17,21 +17,23 @@ This private repository archives reusable experimental toolkits, reduction bluep
 
 | 目录 / Module | 内容与定位 / Scope | 证据等级与体量 / Evidence |
 |---|---|---|
-| [`01-odd-q-compact-box-lab/`](01-odd-q-compact-box-lab/HANDOFF_GUIDE.md) | 大/中奇域 `ALL-CASE 66-Cell` 通用解析下压（Gevrey-$G^2$ `54` Hybrid + `12` BV 格点、无浮点 `(G2)` 主项消去、无矩阵平方 `Tr(U_r^4)` / Schatten、`0`-`r`-循环解析桥与全链路 DAG），以及平行推进的 $\mathbb{Z}$ 固定偶移位 BV/壳对偶探针 | [`HANDOFF_GUIDE.md`](01-odd-q-compact-box-lab/HANDOFF_GUIDE.md) + [`ODD_Q_COMPACT_BOX_BLUEPRINT.md`](01-odd-q-compact-box-lab/ODD_Q_COMPACT_BOX_BLUEPRINT.md) + [`RESEARCH_NOTEBOOK.md`](01-odd-q-compact-box-lab/RESEARCH_NOTEBOOK.md) + `docs/` Colab GPU 日志（2 份）+ **307 个纯标准库 Python 探针**（`Exp 1`–`Exp 309`，含 57 支 `exp*_Z_*.py`）+ **11 份零 Mathlib Lean 4.36.0 内核证书**（1,058 条定理/引理，0 `sorry`，0 `axiom`） |
+| [`01-odd-q-compact-box-lab/`](01-odd-q-compact-box-lab/HANDOFF_GUIDE.md) | 大/中奇域 `ALL-CASE 66-Cell` 通用解析下压、**Round 4 逐 $H$ 算子范数归约 (`Outer.md` O2)** + K01/K02/Assault A+B 精确有理审计，以及平行推进的 $\mathbb{Z}$ 固定偶移位 BV/壳对偶探针 | [`HANDOFF_GUIDE.md`](01-odd-q-compact-box-lab/HANDOFF_GUIDE.md) + `round4_plus_k01_k02_audit/`（**33 文件，含 91 条实编 Mathlib Lean 4.36.0 定理** + `JointTest` 障碍分析）+ 蓝图/日志（`ODD_Q_COMPACT_BOX_BLUEPRINT.md`, `RESEARCH_NOTEBOOK.md`）+ **307 个纯标准库 Python 探针**（`Exp 1`–`Exp 309`）+ **11 份零 Mathlib Lean 4.36.0 证书**（1,058 条声明） |
 | [`02-char2-parity-lab/`](02-char2-parity-lab/PARITY_INSPIRATION_REPORT.md) | 特征二 $\mathbb{F}_2[T]$ 精确 Hasse-$e_2$ 奇偶公式、对数迹互反律、Walsh 奇偶显微镜、`Part58` 钩阵棋盘抵消与平滑动量窗压缩、Swan 模 8 判别式与 $\mathbb{Z}$ 迁移检验 | `PARITY_INSPIRATION_REPORT.md` + **13 个纯标准库 Python 探针**（`Exp 1`–`Exp 12` 含 `exp4b`）+ **2 份 Lean 4.36.0 证书**（10 条定理，对齐 Mathlib `fc4f59e5`） |
 
 ### 严格证据口径（Evidence Tiers）
-1. **Lean `v4.36.0` 内核证书（13 文件，共 1,068 条定理/引理声明）**：
+1. **Lean `v4.36.0` 形式化定理与内核证书（19 文件，共 1,159 条定理/引理声明）**：
+   - `01-odd-q-compact-box-lab/round4_plus_k01_k02_audit/round4/*.lean`（**6 文件，91 条实编通过的 Mathlib `fc4f59e5` 定理**，`0 sorryAx`，零解析公理注入）：`AngleBudget.lean` (6)、`GramPoint.lean` (26)、`HalfConductor.lean` (13)、`OperatorBudget.lean` (13)、`RectangleBudget.lean` (17)、`SparseUnitary.lean` (16)。
    - `01-odd-q-compact-box-lab/lean/*.lean`（**11 文件，共 1,058 条 `theorem`/`lemma` 声明，零 Mathlib 依赖**）：
      - `OddQAndZAnalyticBridgesCert.lean` (276), `OddQChar3DiagAndLatticeCert.lean` (147), `OddQChar3AlgebraicBridgesCert.lean` (116), `ZFixedEvenBVRowLockAndOrth6Cert.lean` (86), `OddQLargeMediumDownwardCert.lean` (76), `OddQMediumLandauAndGL2Cert.lean` (74), `OddQP3WallHBSemiprimeAndGapSweepCert.lean` (74), `OddQDBPelletAndSmoothBoxCert.lean` (66), `OddQDBRichertAndR3bSmoothSplitCert.lean` (66), `OddQMglobAGLAndDeflatedKlPPCert.lean` (66), `OddQSylvesterCert.lean` (11)。
-   - `02-char2-parity-lab/lean/Char2HasseParity.lean`（5 条定理，依赖 Mathlib `fc4f59e5`）。
-   - `02-char2-parity-lab/lean/Char2WUnitWall.lean`（5 条定理，依赖 Mathlib `fc4f59e5`）。
-2. **纯标准库 Python 穷举与谱审计脚本（320 个脚本，零第三方依赖）**：
+   - `02-char2-parity-lab/lean/Char2HasseParity.lean`（5 条定理，依赖 Mathlib `fc4f59e5`）与 `Char2WUnitWall.lean`（5 条定理，依赖 Mathlib `fc4f59e5`）。
+2. **纯标准库 Python 穷举、谱审计与精确 `Fraction` 检验脚本**：
+   - `01-odd-q-compact-box-lab/round4_plus_k01_k02_audit/`：6 支 Round 4 复验脚本 + 2 支 K01/K02/Assault A+B 精确有理审计脚本（`check_progress.py --gate` 诚实返回退出码 `2`）。
    - `01-odd-q-compact-box-lab/scripts/`（307 支：`Exp 1`–`Exp 309`，其中部分 `exp272+` 脚本会在本机存在 `gcc -O3 -fopenmp` 时编译临时共享库加速计算并在结束后自动清理）。
    - `02-char2-parity-lab/scripts/`（13 支：`Exp 1`–`Exp 12` 含 `exp4b`）。
-3. **诚实状态定界与最后一公里缺口（见 `01-odd-q-compact-box-lab/HANDOFF_GUIDE.md` §3）**：
-   - 已闭环：`exp295` `(G2)` 主项消去（0-FFT、0-同余循环、0-经验浮点，$q_0 = 21.376$，含 $T^q-T$ 1 步移位消去）与 `exp301` 全链路 DAG 耦合审计（`16.000..30.418 < 45.563`）。
-   - 仍在最后一公里缺口：`exp306`/`exp307` 中的 $A_F^2$ / $B_{Kp}$ 仍依赖 1D 行流式内积遍历（未纯解析封闭），`exp309` 的 `0`-`r`-循环跨 $P$ `[1^4]` 色散在 `S23`–`S25` Rank-1/`w_adv` 反例下不普适、当前仍需为 `w_{II,\perp U}` 补纯解析 Fourier/Weil/Bombieri–Weil 上界。
+3. **诚实状态定界与 Round 4 最新复核结论（见 [`round4_plus_k01_k02_audit/SUMMARY_AND_AUDIT_REPORT.md`](01-odd-q-compact-box-lab/round4_plus_k01_k02_audit/SUMMARY_AND_AUDIT_REPORT.md)）**：
+   - **已严格证明（Round 4 `Outer.md` O2）**：对真实有号 Vaughan 权（$U=V=n/16$），全 66 格点上逐目标（pointwise-in-$H$）、无投影算子范数归约 $\sup_H q^{-(d+b)/2} \max\{\|M - S_{\mathrm{deep}}\|_{\mathrm{op}}, \|R_{76k} - S_{\mathrm{deep}}\|_{\mathrm{op}}\} \le q^{-18k+o(n)}$ 严格成立，且完全绕开已被证伪的 `exp295`。
+   - **早期上游 `exp295` 已渐近失效并被取代**：Round 4 审计证实 $T^q - T$ 模余次数恒 $\le q-1$，在 $d_2 \ge q$ 时 `(G2)` 平移避振条件数学上不可满足（且 `N02/N03/N04` 已有独立反例），由 Round 4 `Outer.md` O2 接替。
+   - **为何 `q_0 < 359.593` 尚未无条件闭环**：`R06`/`H02`（`K01`）在 $e=182k, c=218k, j=36k$ 处角节省仍为 `0`（需 `35k` 平方节省）；`JointTest.md` 证明仅靠单字符 Hayes–Weil `(R3)` 至多给 `34k`（$q_0 \ge 417.572$）；Path 1A/1B 与 `exp320` Landreau+Hölder（在 real $w_2$ 上遗留 `79.5k` 未覆盖区间 $d_b \in (34.5k, 114k)$）均已在精确 `Fraction` 脚本中证伪；`K02` 与 `L02` 亦需待 `K01` 完成后继续推进。
 
 ---
 
