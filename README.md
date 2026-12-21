@@ -22,8 +22,6 @@ This repository collects standalone manuscripts, verified verification suites, L
   - Includes Round 4 `Outer.md` O2 pointwise-in-$H$ operator-norm reduction (91 compiled Mathlib `fc4f59e5` theorems, `0 sorryAx`), honest refutation of the earlier `exp295` `(G2)` resonance shift at $d_2 \ge q$, 11 standalone zero-Mathlib Lean `v4.36.0` certificates (1,058 declarations), 307 Python probes (`Exp 1`–`Exp 309`), and 57 parallel $\mathbb{Z}$ fixed-even BV/shell-dual scripts.
 - [Characteristic-2 $\mathbb{F}_2[T]$ Hasse-$e_2$ & `Part58` Parity Lab](02-char2-parity-lab/PARITY_INSPIRATION_REPORT.md) · [Lean](02-char2-parity-lab/lean/) · [Scripts](02-char2-parity-lab/scripts/)
   - Exact characteristic-2 Hasse-$e_2$ parity formula, logarithmic trace reciprocity, Walsh parity microscope, `Part58` hook-matrix cancellation and smooth momentum windows, Swan mod-8 discriminant verification, and 2 Lean `v4.36.0` certificates (10 theorems, Mathlib `fc4f59e5`).
-- [Small Odd-Characteristic $\mathbb{F}_q[T]$ Sprint: Waves S19–S20 (`q = 5, 7`)](05-fq-odd-small-q-sprint/README.md) · [Wave S19 (`GL_n` Coxeter–Hecke)](05-fq-odd-small-q-sprint/wave_s19_gln_coxeter_hecke/S19_GLn_COXETER_HECKE_REPORT.md) · [Wave S20 (`q`-VdC & Obstruction Atlas)](05-fq-odd-small-q-sprint/wave_s20_alien_mechanisms/S20_ALIEN_MECHANISMS_REPORT.md) · [Verify (`5/5 suites, 0 violations`)](05-fq-odd-small-q-sprint/wave_s20_alien_mechanisms/scripts/verify_s20_alien_mechanisms.py)
-  - Proves the `2n - 3` Coxeter–Hecke spectral collapse and exact near-Steinberg circularity (`S19`), plus an unconditional elementary power-saving $k$-point Chowla theorem on smooth-derivative $\mathcal{S}_{p,\varepsilon}(n)$ for every fixed odd prime $p \ge 3$ (incl. $q = 5, 7$) via iterated $q$-van der Corput on Frobenius fibers alongside 5 verified structural obstruction theorems `T2`–`T6` (`S20`).
 
 ---
 
@@ -38,9 +36,6 @@ cd 04-z-parity-toolkit && python -B -I -m unittest discover -s tests -v
 
 # 3. Verify all 11 zero-Mathlib Lean 4.36.0 certificates
 for f in 01-odd-q-compact-box-lab/lean/*.lean; do lean "$f"; done
-
-# 4. Verify Wave S20 smooth-derivative q-VdC & structural obstruction atlas (5/5 suites, 0 violations)
-python -B -I 05-fq-odd-small-q-sprint/wave_s20_alien_mechanisms/scripts/verify_s20_alien_mechanisms.py
 ```
 
 ---
