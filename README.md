@@ -27,15 +27,18 @@ This repository collects standalone manuscripts, verified verification suites, L
 
 ## Quick Verification & Reproduction
 
-```sh
+`sh
+set -e
 # 1. Verify the Anatomical-Selberg-Mobius L^2 flagship paper suite (22/22 PASS)
 python -B -I 03-z-mobius-ap-anatomical-l2/scripts/verify_all.py
 
 # 2. Verify the Z-parity toolkit v2.0 unit tests (19/19 OK)
-cd 04-z-parity-toolkit && python -B -I -m unittest discover -s tests -v
+(cd 04-z-parity-toolkit && python -B -I -m unittest discover -s tests -v)
 
 # 3. Verify all 11 zero-Mathlib Lean 4.36.0 certificates
-for f in 01-odd-q-compact-box-lab/lean/*.lean; do lean "$f"; done
+python -B -I .github/check_lean.py core
+python -B -I .github/check_lean.py sweep
+python -B -I .github/check_sweep.py
 ```
 
 ---

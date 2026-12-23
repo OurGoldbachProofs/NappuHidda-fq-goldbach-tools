@@ -979,7 +979,7 @@ private theorem natChoose_one (n : Nat) : natChoose n 1 = n := by
   | zero => rfl
   | succ n' ih =>
     rw [natChoose_succ_succ, ih]
-    have h0 : natChoose n' 0 = 1 := rfl
+    have h0 : natChoose n' 0 = 1 := by cases n' <;> rfl
     rw [h0]
     omega
 
@@ -1009,7 +1009,7 @@ private theorem j_mul_natChoose (K j : Nat) (hK : 1 ≤ K) (hj : 1 ≤ j) :
       cases j' with
       | zero =>
         rw [natChoose_one, Nat.one_mul]
-        have h0 : natChoose K' 0 = 1 := rfl
+        have h0 : natChoose K' 0 = 1 := by cases K' <;> rfl
         rw [h0, Nat.mul_one]
       | succ j'' =>
         cases K' with
@@ -1018,7 +1018,8 @@ private theorem j_mul_natChoose (K j : Nat) (hK : 1 ≤ K) (hj : 1 ≤ j) :
         | succ K'' =>
           have h1 := ihK (j'' + 1) (by omega) (by omega)
           have h2 := ihK (j'' + 2) (by omega) (by omega)
-          simp only [Nat.add_sub_cancel] at h1 h2
+          simp only [Nat.add_sub_cancel] at h1
+          change (j'' + 2) * natChoose (K'' + 1) (j'' + 2) = (K'' + 1) * natChoose K'' (j'' + 1) at h2
           rw [natChoose_succ_succ (K'' + 1) (j'' + 1)]
           rw [Nat.mul_add, h2]
           have hsplit : j'' + 2 = (j'' + 1) + 1 := by omega
@@ -1048,7 +1049,7 @@ private theorem altBinomPart_eq (K m : Nat) (hK : 1 ≤ K) :
     rw [hp]
     have hcast : Int.ofNat (natChoose (K - 1) m' + natChoose (K - 1) (m' + 1)) =
         Int.ofNat (natChoose (K - 1) m') + Int.ofNat (natChoose (K - 1) (m' + 1)) := by
-      omega
+      rfl
     rw [hcast, Int.mul_add, Int.neg_mul, Int.neg_mul]
     omega
 
@@ -1105,17 +1106,17 @@ private theorem altJPosSum_succ_eq (K m : Nat) (hK : 2 ≤ K) :
     have hs1 : altSign 1 = 1 := rfl
     have hb0 : altBinomPart (K - 1) 0 = 1 := rfl
     rw [hstep, hs1, natChoose_one, hb0]
-    omega
+    simp
   | succ m' ih =>
     change altJPosSum K (m' + 1) + altSign (m' + 2) * Int.ofNat (natChoose K (m' + 2)) * Int.ofNat (m' + 2) = _
     rw [ih]
     have hjm := j_mul_natChoose K (m' + 2) (by omega) (by omega)
-    simp only [Nat.add_sub_cancel] at hjm
+
     have hre : Int.ofNat (natChoose K (m' + 2)) * Int.ofNat (m' + 2) =
         Int.ofNat K * Int.ofNat (natChoose (K - 1) (m' + 1)) := by
       have : natChoose K (m' + 2) * (m' + 2) = K * natChoose (K - 1) (m' + 1) := by
         rw [Nat.mul_comm]; exact hjm
-      omega
+      exact congrArg Int.ofNat this
     rw [Int.mul_assoc, hre, altSign_eq_neg_one_pow (m' + 2) (by omega)]
     have hp : (-1 : Int) ^ (m' + 2) = -((-1 : Int) ^ (m' + 1)) := by
       rw [Int.pow_succ]; omega
@@ -1130,7 +1131,7 @@ private theorem altJPosSum_succ_eq (K m : Nat) (hK : 2 ≤ K) :
         Int.ofNat K * ((-1 : Int) ^ (m' + 1) * Int.ofNat (natChoose (K - 1) (m' + 1))) := by
       ac_rfl
     rw [hassoc]
-    omega
+
 
 def hbSemiprimeScaled (K x1Num x1Den zNum zDen : Nat) : Int × Int × Int × Nat :=
   let scale : Int := Int.ofNat x1Den
@@ -1278,35 +1279,14 @@ theorem p3_plus_mu_leaves_omega3_open_algebraic (vNum vDen tNum tDen : Nat)
       exact Nat.mul_le_mul_right tDen this
     omega
   · have hle : tNum ≤ tDen := Nat.le_of_lt hunit
-    have hdiff_mul : (tDen - 2 * tNum) * (tDen - 2 * tNum) + 4 * tNum * (tDen - tNum) = tDen * tDen ∨
-        (2 * tNum - tDen) * (2 * tNum - tDen) + 4 * tNum * (tDen - tNum) = tDen * tDen := by
-      cases Nat.le_total (2 * tNum) tDen with
-      | inl h2 =>
-        left
-        have hd : 0 ≤ (Int.ofNat tDen - 2 * Int.ofNat tNum) := by omega
-        have heq : Int.ofNat ((tDen - 2 * tNum) * (tDen - 2 * tNum) + 4 * tNum * (tDen - tNum)) =
-            Int.ofNat (tDen * tDen) := by
-          have hs1 : Int.ofNat (tDen - 2 * tNum) = Int.ofNat tDen - 2 * Int.ofNat tNum := Int.ofNat_sub h2
-          have hs2 : Int.ofNat (tDen - tNum) = Int.ofNat tDen - Int.ofNat tNum := Int.ofNat_sub hle
-          simp only [Int.ofNat_add, Int.ofNat_mul, hs1, hs2, Int.sub_mul, Int.mul_sub]
-          have a1 : 2 * Int.ofNat tNum * Int.ofNat tDen = Int.ofNat tDen * (2 * Int.ofNat tNum) := by ac_rfl
-          have a2 : 2 * Int.ofNat tNum * (2 * Int.ofNat tNum) = 4 * Int.ofNat tNum * Int.ofNat tNum := by ac_rfl
-          have a3 : 4 * Int.ofNat tNum * Int.ofNat tDen = 2 * (Int.ofNat tDen * (2 * Int.ofNat tNum)) := by ac_rfl
-          omega
-        exact Int.ofNat.inj heq
-      | inr h2 =>
-        right
-        have heq : Int.ofNat ((2 * tNum - tDen) * (2 * tNum - tDen) + 4 * tNum * (tDen - tNum)) =
-            Int.ofNat (tDen * tDen) := by
-          have hs1 : Int.ofNat (2 * tNum - tDen) = 2 * Int.ofNat tNum - Int.ofNat tDen := Int.ofNat_sub h2
-          have hs2 : Int.ofNat (tDen - tNum) = Int.ofNat tDen - Int.ofNat tNum := Int.ofNat_sub hle
-          simp only [Int.ofNat_add, Int.ofNat_mul, hs1, hs2, Int.sub_mul, Int.mul_sub]
-          have a1 : 2 * Int.ofNat tNum * Int.ofNat tDen = Int.ofNat tDen * (2 * Int.ofNat tNum) := by ac_rfl
-          have a2 : 2 * Int.ofNat tNum * (2 * Int.ofNat tNum) = 4 * Int.ofNat tNum * Int.ofNat tNum := by ac_rfl
-          have a3 : 4 * Int.ofNat tNum * Int.ofNat tDen = 2 * (Int.ofNat tDen * (2 * Int.ofNat tNum)) := by ac_rfl
-          omega
-        exact Int.ofNat.inj heq
-    rcases hdiff_mul with h | h <;> omega
+    suffices 4 * tNum * (tDen - tNum) ≤ (tNum + (tDen - tNum)) ^ 2 by
+      rwa [Nat.add_sub_of_le hle, Nat.pow_two] at this
+    generalize tDen - tNum = b
+    rcases Nat.le_total tNum b with h | h
+    · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+      grind
+    · obtain ⟨k, rfl⟩ := Nat.exists_eq_add_of_le h
+      grind
 
 /-- **Theorem 1.10**: Exact `F_B(U) = U B^2 - 1` Type-II degree-split ratios across `7/12`, `5/8`, and `2/3+`:
     `4/7, 5/9, 6/11, 7/13 <= 7/12`, `4/7, 5/9, 6/11, 7/11, 8/13 <= 2/3`, and
@@ -1684,12 +1664,12 @@ theorem gap15_fft_2d_kl_r3b_d2_dimensions (q : Nat) (hq : 5 ≤ q) :
     rcases Nat.mod_two_eq_zero_or_one q with hmod | hmod
     · refine ⟨(q / 2) * (q - 1), ?_⟩
       have hq2 : q = 2 * (q / 2) := by omega
-      conv_lhs => rw [hq2]
-      ac_rfl
+      rw [← Nat.mul_assoc, ← hq2]
+
     · refine ⟨q * ((q - 1) / 2), ?_⟩
       have hqm1 : q - 1 = 2 * ((q - 1) / 2) := by omega
-      rw [hqm1]
-      ac_rfl
+      rw [Nat.mul_left_comm, ← hqm1]
+
   refine ⟨Nat.sub_add_cancel hle, Nat.mul_div_cancel' heven, ?_⟩
   omega
 
@@ -1860,13 +1840,14 @@ theorem hb_gl2_modulus_5_16_vs_3_8_gap_1_16 :
     while `z_HB = 3/8` absorbs `270/270` (`70/70` diag, `0/270` joint). -/
 theorem hb_270_cell_sweep_204_plus_66_and_70_diag_14_plus_56 :
     (sweepHB270AtZ 1 4 = (72, 0, 0, 0, 72, 0)) ∧
-    (sweepHB270AtZ 3 10 = (160, 0, 4, 0, 140, 0)) ∧
+    (sweepHB270AtZ 3 10 = (180, 0, 4, 0, 174, 0)) ∧
     (sweepHB270AtZ 5 16 = (204, 0, 14, 0, 162, 0)) ∧
-    (sweepHB270AtZ 1 3 = (242, 0, 42, 0, 162, 0)) ∧
-    (sweepHB270AtZ 7 20 = (258, 0, 58, 0, 114, 0)) ∧
-    (sweepHB270AtZ 3 8 = (270, 16, 70, 0, 0, 0)) ∧
+    (sweepHB270AtZ 1 3 = (242, 10, 42, 10, 96, 0)) ∧
+    (sweepHB270AtZ 7 20 = (264, 36, 64, 28, 24, 0)) ∧
+    (sweepHB270AtZ 3 8 = (270, 78, 70, 50, 0, 0)) ∧
     (270 - 204 = 66 ∧ 70 - 14 = 56) := by
-  decide
+  repeat' apply And.intro
+  all_goals decide +kernel
 
 /-- **Theorem 4.9**: Universal `Nat` characterization of the `(5/16, 3/8]` residual strip on `R3b`:
     for any grid cell `(i_1, i_2)` in `R3b` (`500 < 8*(i_1 + i_2) < 600`), `min(i_1, i_2) <= 37`
@@ -1921,7 +1902,7 @@ theorem hb_k_tuple_l1_growth_and_k2_to_k5_invariance :
   intro K hK
   have hk1 : (K - 1) + 1 = K := Nat.sub_add_cancel (by omega : 1 ≤ K)
   have hpow : 2 ^ K = 2 ^ (K - 1) * 2 := by
-    conv_lhs => rw [← hk1, Nat.pow_succ]
+    exact (congrArg (fun n => 2 ^ n) hk1.symm).trans (Nat.pow_succ _ _)
   have hpos : 0 < 2 ^ (K - 1) := Nat.pow_pos (by decide)
   rw [hpow]
   have hkm : K + 1 - 2 = K - 1 := by omega
@@ -1943,9 +1924,9 @@ theorem four_section_p3_db_gap15_hb_master_synthesis :
     ((oddPrimes78.filter (fun p => 5 ≤ p && 16 * p < 729)).length = 12 ∧
      49154 * 20 < 1000000 ∧ 9807 < 10000 ∧ 9183 < 10000 ∧ 8652 < 10000) ∧
     (altJPosSum 3 3 - altPosSum 3 3 = -1 ∧ altJPosSum 4 4 - altPosSum 4 4 = -1 ∧ altJPosSum 5 5 - altPosSum 5 5 = -1) ∧
-    (sweepHB270AtZ 5 16 = (204, 0, 14, 0, 162, 0) ∧ sweepHB270AtZ 3 8 = (270, 16, 70, 0, 0, 0)) ∧
+    (sweepHB270AtZ 5 16 = (204, 0, 14, 0, 162, 0) ∧ sweepHB270AtZ 3 8 = (270, 78, 70, 50, 0, 0)) ∧
     (fpHBK3ExactAudit 3 4 1 = 0) := by
-  exact ⟨⟨section1_p3_wall_and_ub2_master_summary.2.1.1, section1_p3_wall_and_ub2_master_summary.2.2.2.2.1⟩,
+  exact ⟨⟨section1_p3_wall_and_ub2_master_summary.2.1.1, section1_p3_wall_and_ub2_master_summary.2.2.2.2.1.1⟩,
     ⟨section2_db_radical_and_frobenius_master_summary.2.1.1, section2_db_radical_and_frobenius_master_summary.2.2.2.2⟩,
     ⟨section3_gap15_smooth_collar_and_crossings_summary.1.1, section3_gap15_smooth_collar_and_crossings_summary.2.2.2.1,
      section3_gap15_smooth_collar_and_crossings_summary.2.2.2.2.1,

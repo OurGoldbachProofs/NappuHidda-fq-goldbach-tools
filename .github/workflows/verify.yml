@@ -1,0 +1,44 @@
+name: Verify certificates
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [core, sweep, mathlib]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install pinned Lean
+        run: |
+          curl -fsSL https://elan.lean-lang.org/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@v4
+        if: matrix.group == 'mathlib'
+        with:
+          repository: leanprover-community/mathlib4
+          ref: fc4f59e577feb1a4956671bc04ac18aaaf8cd842
+          path: mathlib4
+          persist-credentials: false
+      - name: Prepare Mathlib
+        if: matrix.group == 'mathlib'
+        working-directory: mathlib4
+        run: |
+          diff -w ../lean-toolchain lean-toolchain
+          lake exe cache get
+          echo "LEAN_PATH=$(lake env printenv LEAN_PATH)" >> "$GITHUB_ENV"
+      - run: lean --version
+      - run: python3 -I .github/check_lean.py ${{ matrix.group }}
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -B -I 03-z-mobius-ap-anatomical-l2/scripts/verify_all.py
+      - run: python3 -B -I -m unittest discover -s tests -v
+        working-directory: 04-z-parity-toolkit
+      - run: python3 -B -I .github/check_sweep.py
