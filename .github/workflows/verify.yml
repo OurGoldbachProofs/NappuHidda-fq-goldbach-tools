@@ -1,5 +1,9 @@
 name: Verify certificates
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
 permissions:
   contents: read
 
@@ -30,7 +34,11 @@ jobs:
         run: |
           diff -w ../lean-toolchain lean-toolchain
           lake exe cache get
-          echo "LEAN_PATH=$(lake env printenv LEAN_PATH)" >> "$GITHUB_ENV"
+          lake env python3 - <<'PY' >> "$GITHUB_ENV"
+          import os
+          paths = os.environ["LEAN_PATH"].split(os.pathsep)
+          print("LEAN_PATH=" + os.pathsep.join(map(os.path.abspath, paths)))
+          PY
       - run: lean --version
       - run: python3 -I .github/check_lean.py ${{ matrix.group }}
 
