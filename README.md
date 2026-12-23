@@ -27,15 +27,20 @@ This repository collects standalone manuscripts, verified verification suites, L
 
 ## Quick Verification & Reproduction
 
+Run from the repository root with Elan and Python 3. The [verification workflow](.github/workflows/verify.yml) also builds the Mathlib files at the pinned revision. It checks existing `#print axioms` reports against the standard axioms and allows five open proofs only in [Statements.lean](03-z-mobius-ap-anatomical-l2/Lean/Statements.lean). The HB table is checked against the exact fractions in exp141 Part A.
+
 ```sh
+set -e
 # 1. Verify the Anatomical-Selberg-Mobius L^2 flagship paper suite (22/22 PASS)
 python -B -I 03-z-mobius-ap-anatomical-l2/scripts/verify_all.py
 
 # 2. Verify the Z-parity toolkit v2.0 unit tests (19/19 OK)
-cd 04-z-parity-toolkit && python -B -I -m unittest discover -s tests -v
+(cd 04-z-parity-toolkit && python -B -I -m unittest discover -s tests -v)
 
 # 3. Verify all 11 zero-Mathlib Lean 4.36.0 certificates
-for f in 01-odd-q-compact-box-lab/lean/*.lean; do lean "$f"; done
+python -B -I .github/check_lean.py core
+python -B -I .github/check_lean.py sweep
+python -B -I .github/check_sweep.py
 ```
 
 ---
